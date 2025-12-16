@@ -3,6 +3,7 @@ import User from '../models/User.model.js';
 import DailyEntry from '../models/DailyEntry.model.js';
 import DailySchedule from '../models/DailySchedule.model.js';
 import RevisionSchedule from '../models/RevisionSchedule.model.js';
+import { randomBytes } from 'crypto';
 
 // @desc    Send friend request
 // @route   POST /api/friends/request/:userId
@@ -397,6 +398,72 @@ const getLeaderboard = async (req, res, next) => {
   }
 };
 
+// @desc    Send friend invitation via email
+// @route   POST /api/friends/invite
+// @access  Private
+const sendFriendInvite = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    const requesterId = req.user._id;
+
+    // Validate email
+    if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address'
+      });
+    }
+
+    // Check if user is trying to invite themselves
+    if (email.toLowerCase() === req.user.email.toLowerCase()) {
+      return res.status(400).json({
+        success: false,
+        message: 'You cannot invite yourself'
+      });
+    }
+
+    // Check if email is already registered
+    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: 'This user is already registered. Search for them in Add Friends instead!'
+      });
+    }
+
+    // Send invitation email
+    const { sendFriendInvitationEmail } = await import('../services/email.service.js');
+    const invitationToken = randomBytes(32).toString('hex');
+    
+    try {
+      await sendFriendInvitationEmail({
+        email,
+        invitedBy: req.user.name,
+        invitedByEmail: req.user.email,
+        invitationToken,
+        invitationUrl: `${process.env.FRONTEND_URL}/signup?invitation=${invitationToken}`
+      });
+    } catch (emailError) {
+      console.error('Failed to send invitation email:', emailError);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to send invitation email. Please try again later.'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Invitation sent to ${email}!`,
+      data: {
+        invitedEmail: email,
+        invitedBy: req.user.name
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export {
   sendFriendRequest,
   acceptFriendRequest,
@@ -406,5 +473,6 @@ export {
   getFriendRequests,
   searchUsers,
   getFriendProfile,
-  getLeaderboard
+  getLeaderboard,
+  sendFriendInvite
 };

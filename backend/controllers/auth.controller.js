@@ -19,14 +19,22 @@ export const signup = async (req, res, next) => {
       });
     }
 
-    const { email, password, name, timezone } = req.body;
+    const { email, password, name, timezone, username } = req.body;
 
-    // Check if user exists
-    const existingUser = await User.findOne({ email });
+    // Check if user exists by email or username
+    const normalizedUsername = username?.toLowerCase().trim() || null;
+    const existingUser = await User.findOne({
+      $or: [
+        { email: email.toLowerCase() },
+        ...(normalizedUsername ? [{ username: normalizedUsername }] : [])
+      ]
+    });
     if (existingUser) {
+      const field = existingUser.email === email.toLowerCase() ? 'email' : 'username';
       return res.status(400).json({
         errorCode: 'USER_EXISTS',
-        message: 'User already exists with this email',
+        message: `User already exists with this ${field}`,
+        field: field,
         requestId: req.requestId
       });
     }
@@ -34,6 +42,7 @@ export const signup = async (req, res, next) => {
     // Create user
     const user = await User.create({
       email,
+      username: normalizedUsername,
       passwordHash: password,
       name,
       timezone: timezone || 'UTC',
@@ -65,6 +74,7 @@ export const signup = async (req, res, next) => {
       user: {
         id: user._id,
         email: user.email,
+        username: user.username,
         name: user.name,
         timezone: user.timezone,
         preferences: user.preferences,
@@ -93,8 +103,14 @@ export const login = async (req, res, next) => {
 
     const { email, password } = req.body;
 
-    // Find user
-    const user = await User.findOne({ email }).select('+passwordHash');
+    // Find user by email or username
+    const normalizedInput = email.toLowerCase().trim();
+    const user = await User.findOne({
+      $or: [
+        { email: normalizedInput },
+        { username: normalizedInput }
+      ]
+    }).select('+passwordHash');
     if (!user) {
       return res.status(401).json({
         errorCode: 'INVALID_CREDENTIALS',
@@ -137,6 +153,7 @@ export const login = async (req, res, next) => {
       user: {
         id: user._id,
         email: user.email,
+        username: user.username,
         name: user.name,
         timezone: user.timezone,
         preferences: user.preferences,

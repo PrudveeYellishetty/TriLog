@@ -42,7 +42,43 @@
 
 .sidebar-brand {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
+  gap: 1rem;
+}
+
+.sidebar-brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 65px;
+  width: 65px;
+  height: 65px;
+}
+
+.trilog-mark {
+  width: 65px;
+  height: 65px;
+  border-radius: 10px;
+  display: inline-block;
+  object-fit: contain;
+}
+
+.sidebar-brand-icon .trilog-mark {
+  width: 65px !important;
+  height: 65px !important;
+}
+
+.trilog-mark--dark {
+  display: none;
+}
+
+[data-theme='dark'] .trilog-mark--light {
+  display: none;
+}
+
+[data-theme='dark'] .trilog-mark--dark {
+  display: inline-block;
 }
 
 .sidebar-actions {
@@ -51,7 +87,7 @@
   gap: 0.5rem;
 }
 
-.icon-btn {
+.layout .icon-btn {
   width: 36px;
   height: 36px;
   display: inline-flex;
@@ -65,22 +101,18 @@
   transition: transform var(--duration) var(--ease), background-color var(--duration) var(--ease), border-color var(--duration) var(--ease);
 }
 
-.icon-btn:hover {
+.layout .icon-btn:hover {
   background: var(--color-surface-2);
   transform: translateY(-1px);
 }
 
-.logo {
-  font-size: 1.75rem;
-  font-weight: 700;
+.tagline {
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--color-primary);
   margin: 0;
-}
-
-.tagline {
-  font-size: 0.813rem;
-  color: var(--color-text-secondary);
-  margin-top: 0.25rem;
+  line-height: 1.2;
+  white-space: normal;
 }
 
 .nav {

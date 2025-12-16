@@ -119,18 +119,6 @@ function Settings() {
             <label className="toggle">
               <input
                 type="checkbox"
-                checked={notificationChannels.push !== false}
-                onChange={(e) =>
-                  handlePreferenceChange('notificationChannels', 'push', e.target.checked)
-                }
-              />
-              <span className="toggle-ui" aria-hidden="true" />
-              <span className="toggle-text">Push Notifications</span>
-            </label>
-            
-            <label className="toggle">
-              <input
-                type="checkbox"
                 checked={notificationChannels.email === true}
                 onChange={(e) =>
                   handlePreferenceChange('notificationChannels', 'email', e.target.checked)
@@ -139,9 +127,7 @@ function Settings() {
               <span className="toggle-ui" aria-hidden="true" />
               <span className="toggle-text">Email Notifications</span>
             </label>
-          </div>
 
-          <div className="form-group">
             <label className="toggle">
               <input
                 type="checkbox"

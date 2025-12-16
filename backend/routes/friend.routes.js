@@ -8,7 +8,8 @@ import {
   getFriendRequests,
   searchUsers,
   getFriendProfile,
-  getLeaderboard
+  getLeaderboard,
+  sendFriendInvite
 } from '../controllers/friend.controller.js';
 import { protect } from '../middleware/auth.js';
 
@@ -22,6 +23,7 @@ router.get('/search', searchUsers);
 router.get('/leaderboard', getLeaderboard);
 router.get('/profile/:userId', getFriendProfile);
 router.post('/request/:userId', sendFriendRequest);
+router.post('/invite', sendFriendInvite);
 router.put('/accept/:friendshipId', acceptFriendRequest);
 router.put('/reject/:friendshipId', rejectFriendRequest);
 router.delete('/:friendshipId', unfriend);

@@ -16,6 +16,8 @@ function Schedule() {
     taskName: '',
     startTime: '',
     endTime: '',
+    startPeriod: 'AM',
+    endPeriod: 'AM',
     priority: 'medium',
     notes: ''
   })
@@ -135,9 +137,45 @@ function Schedule() {
       taskName: '',
       startTime: '',
       endTime: '',
+      startPeriod: 'AM',
+      endPeriod: 'AM',
       priority: 'medium',
       notes: ''
     })
+  }
+
+  // Convert 12-hour to 24-hour format
+  const convertTo24Hour = (time12, period) => {
+    if (!time12) return ''
+    const [hours, minutes] = time12.split(':')
+    let hours24 = parseInt(hours)
+    
+    if (period === 'PM' && hours24 !== 12) {
+      hours24 += 12
+    } else if (period === 'AM' && hours24 === 12) {
+      hours24 = 0
+    }
+    
+    return `${hours24.toString().padStart(2, '0')}:${minutes}`
+  }
+
+  // Convert 24-hour to 12-hour format
+  const convertTo12Hour = (time24) => {
+    if (!time24) return ''
+    const [hours, minutes] = time24.split(':')
+    let hours12 = parseInt(hours)
+    const period = hours12 >= 12 ? 'PM' : 'AM'
+    
+    if (hours12 > 12) {
+      hours12 -= 12
+    } else if (hours12 === 0) {
+      hours12 = 12
+    }
+    
+    return {
+      time: `${hours12.toString().padStart(2, '0')}:${minutes}`,
+      period
+    }
   }
 
   const handleAddTask = () => {
@@ -146,22 +184,38 @@ function Schedule() {
       return
     }
 
+    // Convert times to 24-hour format before sending to backend
+    const startTime24 = convertTo24Hour(newTask.startTime, newTask.startPeriod)
+    const endTime24 = convertTo24Hour(newTask.endTime, newTask.endPeriod)
+
+    const taskData = {
+      taskName: newTask.taskName,
+      startTime: startTime24,
+      endTime: endTime24,
+      priority: newTask.priority,
+      notes: newTask.notes
+    }
+
     if (editingTask) {
       updateTaskMutation.mutate({
         taskId: editingTask._id,
-        updates: newTask
+        updates: taskData
       })
     } else {
-      addTaskMutation.mutate(newTask)
+      addTaskMutation.mutate(taskData)
     }
   }
 
   const handleEditTask = (task) => {
     setEditingTask(task)
+    const startConverted = convertTo12Hour(task.startTime)
+    const endConverted = convertTo12Hour(task.endTime)
     setNewTask({
       taskName: task.taskName,
-      startTime: task.startTime,
-      endTime: task.endTime,
+      startTime: startConverted.time,
+      endTime: endConverted.time,
+      startPeriod: startConverted.period,
+      endPeriod: endConverted.period,
       priority: task.priority,
       notes: task.notes || ''
     })
@@ -400,19 +454,41 @@ function Schedule() {
               <div className="form-row">
                 <div className="form-group">
                   <label>Start Time *</label>
-                  <input
-                    type="time"
-                    value={newTask.startTime}
-                    onChange={(e) => setNewTask({ ...newTask, startTime: e.target.value })}
-                  />
+                  <div className="time-input-group">
+                    <input
+                      type="time"
+                      value={newTask.startTime}
+                      onChange={(e) => setNewTask({ ...newTask, startTime: e.target.value })}
+                      placeholder="HH:mm"
+                    />
+                    <select
+                      value={newTask.startPeriod}
+                      onChange={(e) => setNewTask({ ...newTask, startPeriod: e.target.value })}
+                      className="period-select"
+                    >
+                      <option value="AM">AM</option>
+                      <option value="PM">PM</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="form-group">
                   <label>End Time *</label>
-                  <input
-                    type="time"
-                    value={newTask.endTime}
-                    onChange={(e) => setNewTask({ ...newTask, endTime: e.target.value })}
-                  />
+                  <div className="time-input-group">
+                    <input
+                      type="time"
+                      value={newTask.endTime}
+                      onChange={(e) => setNewTask({ ...newTask, endTime: e.target.value })}
+                      placeholder="HH:mm"
+                    />
+                    <select
+                      value={newTask.endPeriod}
+                      onChange={(e) => setNewTask({ ...newTask, endPeriod: e.target.value })}
+                      className="period-select"
+                    >
+                      <option value="AM">AM</option>
+                      <option value="PM">PM</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 

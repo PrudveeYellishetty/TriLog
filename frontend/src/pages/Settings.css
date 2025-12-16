@@ -36,6 +36,7 @@
 }
 
 .toggle-ui {
+  display: inline-block;
   width: 44px;
   height: 26px;
   border-radius: 999px;

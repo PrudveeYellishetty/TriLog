@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import api from '../lib/api';
-import { Users, UserPlus, UserCheck, Trophy, Search, X, Check } from 'lucide-react';
+import { Users, UserPlus, UserCheck, Trophy, Search, X, Check, Mail } from 'lucide-react';
 import './Friends.css';
 
 export default function Friends() {
   const [activeTab, setActiveTab] = useState('friends');
   const [searchQuery, setSearchQuery] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteError, setInviteError] = useState('');
+  const [inviteSuccess, setInviteSuccess] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -93,6 +97,28 @@ export default function Friends() {
     }
   });
 
+  // Invite friend mutation
+  const inviteMutation = useMutation({
+    mutationFn: async (email) => {
+      const response = await api.post('/friends/invite', { email });
+      return response.data;
+    },
+    onSuccess: (data) => {
+      setInviteSuccess(true);
+      setInviteEmail('');
+      setInviteError('');
+      toast.success(data.message || 'Invitation sent successfully!');
+      setTimeout(() => setInviteSuccess(false), 3000);
+    },
+    onError: (error) => {
+      const message = error.response?.data?.message || 'Failed to send invitation';
+      setInviteError(message);
+      toast.error(message);
+    }
+  });
+
+
+
   const handleSendRequest = (userId) => {
     sendRequestMutation.mutate(userId);
   };
@@ -109,6 +135,19 @@ export default function Friends() {
     if (confirm('Are you sure you want to unfriend this user?')) {
       unfriendMutation.mutate(friendshipId);
     }
+  };
+
+  const handleSendInvite = (e) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) {
+      setInviteError('Please enter an email address');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)) {
+      setInviteError('Please enter a valid email address');
+      return;
+    }
+    inviteMutation.mutate(inviteEmail);
   };
 
   const renderFriends = () => {
@@ -246,6 +285,57 @@ export default function Friends() {
     );
   };
 
+  const renderInvite = () => {
+    return (
+      <div className="invite-section">
+        <div className="invite-card">
+          <h2>Invite a Friend</h2>
+          <p>Send an invitation to your friends to join TriLog</p>
+          
+          <form onSubmit={handleSendInvite} className="invite-form">
+            <div className="form-group">
+              <label htmlFor="invite-email">Friend's Email</label>
+              <div className="input-group">
+                <input
+                  id="invite-email"
+                  type="email"
+                  placeholder="name@example.com"
+                  value={inviteEmail}
+                  onChange={(e) => {
+                    setInviteEmail(e.target.value);
+                    setInviteError('');
+                  }}
+                  disabled={inviteMutation.isPending || inviteSuccess}
+                  className="invite-input"
+                />
+              </div>
+              {inviteError && <div className="error-message">{inviteError}</div>}
+              {inviteSuccess && <div className="success-message">Invitation sent successfully!</div>}
+            </div>
+
+            <button
+              type="submit"
+              className="invite-submit-btn"
+              disabled={inviteMutation.isPending || inviteSuccess}
+            >
+              {inviteMutation.isPending ? (
+                <>
+                  <div className="btn-spinner"></div>
+                  Sending...
+                </>
+              ) : (
+                <>
+                  <Mail size={18} />
+                  Send Invitation
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
   const renderLeaderboard = () => {
     if (loadingLeaderboard) return <div className="loading">Loading leaderboard...</div>;
 
@@ -330,6 +420,13 @@ export default function Friends() {
           Add Friends
         </button>
         <button
+          className={`tab ${activeTab === 'invite' ? 'active' : ''}`}
+          onClick={() => setActiveTab('invite')}
+        >
+          <Mail size={18} />
+          Invite
+        </button>
+        <button
           className={`tab ${activeTab === 'leaderboard' ? 'active' : ''}`}
           onClick={() => setActiveTab('leaderboard')}
         >
@@ -342,6 +439,7 @@ export default function Friends() {
         {activeTab === 'friends' && renderFriends()}
         {activeTab === 'requests' && renderRequests()}
         {activeTab === 'search' && renderSearch()}
+        {activeTab === 'invite' && renderInvite()}
         {activeTab === 'leaderboard' && renderLeaderboard()}
       </div>
     </div>

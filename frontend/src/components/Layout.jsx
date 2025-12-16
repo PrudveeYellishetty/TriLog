@@ -104,8 +104,33 @@ function Layout() {
       <aside className="sidebar">
         <div className="sidebar-header">
           <div className="sidebar-brand">
-            <h1 className="logo">TriLog</h1>
-            <p className="tagline">3-Point Daily Tracker</p>
+            <span className="sidebar-brand-icon" aria-hidden="true">
+              <img
+                className="trilog-mark trilog-mark--light"
+                src="/image.png"
+                alt=""
+                width="65"
+                height="65"
+                loading="eager"
+                decoding="async"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none'
+                }}
+              />
+              <img
+                className="trilog-mark trilog-mark--dark"
+                src="/imageB&W.png"
+                alt=""
+                width="65"
+                height="65"
+                loading="eager"
+                decoding="async"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none'
+                }}
+              />
+            </span>
+            <p className="tagline">3-Point<br />Daily Tracker</p>
           </div>
           <div className="sidebar-actions">
             <button
@@ -158,15 +183,17 @@ function Layout() {
         <header className="topbar">
           <div className="topbar-inner">
             <div className="topbar-left">
-              <button
-                type="button"
-                className="icon-btn topbar-menu"
-                onClick={() => setIsSidebarOpen(true)}
-                aria-label="Open sidebar"
-                title="Open sidebar"
-              >
-                <Menu size={18} />
-              </button>
+              {!isSidebarOpen && (
+                <button
+                  type="button"
+                  className="icon-btn topbar-menu"
+                  onClick={() => setIsSidebarOpen(true)}
+                  aria-label="Open sidebar"
+                  title="Open sidebar"
+                >
+                  <Menu size={18} />
+                </button>
+              )}
 
               <h2 className="topbar-title">{greeting}</h2>
             </div>

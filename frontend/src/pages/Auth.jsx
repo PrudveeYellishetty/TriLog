@@ -1,18 +1,29 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { LogIn, UserPlus, Mail, Lock, User, Eye, EyeOff, Sparkles, Zap, TrendingUp, Heart } from 'lucide-react'
+import { LogIn, UserPlus, Mail, Lock, User, Eye, EyeOff, Sparkles, Zap, TrendingUp } from 'lucide-react'
 import api from '../lib/api'
 import { useAuthStore } from '../store/authStore'
 import './Auth.css'
+
+const THEME_STORAGE_KEY = 'trilog_theme'
+
+const getInitialTheme = () => {
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY)
+    if (stored === 'dark' || stored === 'bw') return 'dark'
+    return 'light'
+  } catch {
+    return 'light'
+  }
+}
 
 function Auth() {
   const navigate = useNavigate()
   const setAuth = useAuthStore((state) => state.setAuth)
   const [isLogin, setIsLogin] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
-  const [showLoveAnimation, setShowLoveAnimation] = useState(false)
   const [loginData, setLoginData] = useState({
     email: '',
     password: '',
@@ -20,6 +31,7 @@ function Auth() {
   const [signupData, setSignupData] = useState({
     name: '',
     email: '',
+    username: '',
     password: '',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   })
@@ -35,7 +47,7 @@ function Auth() {
       navigate('/')
     },
     onError: (error) => {
-      const message = error.response?.data?.message || 'Login failed'
+      const message = error.response?.data?.message || 'Invalid username/email or password'
       toast.error(message)
     },
   })
@@ -58,17 +70,6 @@ function Auth() {
 
   const handleLoginSubmit = (e) => {
     e.preventDefault()
-    
-    // Easter egg check
-    if (loginData.email === 'yellishettypriyadarshini@gmail.com' && 
-        loginData.password === 'naniloveswho?') {
-      setShowLoveAnimation(true)
-      setTimeout(() => {
-        setShowLoveAnimation(false)
-      }, 5000)
-      return
-    }
-    
     loginMutation.mutate(loginData)
   }
 
@@ -82,31 +83,19 @@ function Auth() {
     setShowPassword(false)
   }
 
+  useEffect(() => {
+    const root = document.documentElement
+    const theme = getInitialTheme()
+
+    if (theme === 'dark') {
+      root.setAttribute('data-theme', 'dark')
+    } else {
+      root.removeAttribute('data-theme')
+    }
+  }, [])
+
   return (
     <div className="auth-page">
-      {/* Love Animation Easter Egg */}
-      {showLoveAnimation && (
-        <div className="love-animation-overlay">
-          <div className="love-message">
-            <Heart className="love-heart-icon" size={60} />
-            <h1 className="love-text">Nani loves Mammulu</h1>
-            <Heart className="love-heart-icon" size={60} />
-          </div>
-          {[...Array(30)].map((_, i) => (
-            <Heart
-              key={i}
-              className="floating-heart"
-              size={Math.random() * 30 + 20}
-              style={{
-                left: `${Math.random() * 100}%`,
-                animationDelay: `${Math.random() * 3}s`,
-                animationDuration: `${Math.random() * 3 + 3}s`
-              }}
-            />
-          ))}
-        </div>
-      )}
-      
       {/* Animated Background */}
       <div className="auth-bg">
         <div className="gradient-orbs">
@@ -168,7 +157,35 @@ function Auth() {
             <div className="auth-card-face auth-card-front">
               <div className="auth-card-inner">
                 <div className="auth-header">
-                  <h2 className="auth-title">Welcome Back</h2>
+                  <h2 className="auth-title">
+                    Welcome Back To
+                    <span className="auth-title-logo" aria-hidden="true">
+                      <img
+                        className="trilog-mark trilog-mark--light"
+                        src="/image.png"
+                        alt=""
+                        width="40"
+                        height="40"
+                        loading="eager"
+                        decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none'
+                        }}
+                      />
+                      <img
+                        className="trilog-mark trilog-mark--dark"
+                        src="/imageB&W.png"
+                        alt=""
+                        width="40"
+                        height="40"
+                        loading="eager"
+                        decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none'
+                        }}
+                      />
+                    </span>
+                  </h2>
                   <p className="auth-description">Sign in to continue your journey</p>
                 </div>
 
@@ -178,8 +195,8 @@ function Auth() {
                       <Mail size={20} />
                     </div>
                     <input
-                      type="email"
-                      placeholder="Email address"
+                      type="text"
+                      placeholder="Email or username"
                       value={loginData.email}
                       onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
                       required
@@ -239,7 +256,35 @@ function Auth() {
             <div className="auth-card-face auth-card-back">
               <div className="auth-card-inner">
                 <div className="auth-header">
-                  <h2 className="auth-title">Create Account</h2>
+                  <h2 className="auth-title">
+                    Create Account in
+                    <span className="auth-title-logo" aria-hidden="true">
+                      <img
+                        className="trilog-mark trilog-mark--light"
+                        src="/image.png"
+                        alt=""
+                        width="40"
+                        height="40"
+                        loading="eager"
+                        decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none'
+                        }}
+                      />
+                      <img
+                        className="trilog-mark trilog-mark--dark"
+                        src="/imageB&W.png"
+                        alt=""
+                        width="40"
+                        height="40"
+                        loading="eager"
+                        decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none'
+                        }}
+                      />
+                    </span>
+                  </h2>
                   <p className="auth-description">Start tracking your daily progress</p>
                 </div>
 
@@ -255,6 +300,21 @@ function Auth() {
                       onChange={(e) => setSignupData({ ...signupData, name: e.target.value })}
                       required
                       autoComplete="name"
+                    />
+                  </div>
+
+                  <div className="input-group">
+                    <div className="input-icon">
+                      <User size={20} />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Username (optional)"
+                      value={signupData.username}
+                      onChange={(e) => setSignupData({ ...signupData, username: e.target.value })}
+                      autoComplete="username"
+                      minLength={3}
+                      maxLength={30}
                     />
                   </div>
 

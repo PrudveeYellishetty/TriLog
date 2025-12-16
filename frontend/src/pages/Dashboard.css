@@ -69,20 +69,19 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.625rem 1rem;
-  background: white;
-  color: #d97706;
-  border: 2px solid #d97706;
-  border-radius: var(--radius-sm);
+  padding: 0.625rem 1.5rem;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border: none;
+  border-radius: var(--radius-md);
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--duration) var(--ease);
 }
 
 .btn-resend:hover:not(:disabled) {
-  background: #d97706;
-  color: white;
+  background: var(--color-primary-dark);
   transform: translateY(-1px);
 }
 
