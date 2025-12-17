@@ -226,16 +226,6 @@ function Profile() {
               <div className="stat-label">Revisions Done</div>
             </div>
           </div>
-          
-          <div className="stat-card card glass-card">
-            <div className="stat-icon" style={{ background: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)' }}>
-              <Award size={24} />
-            </div>
-            <div className="stat-content">
-              <div className="stat-value">{stats.questionsAnswered}</div>
-              <div className="stat-label">Questions Answered</div>
-            </div>
-          </div>
         </div>
       )}
 

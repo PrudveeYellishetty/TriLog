@@ -8,11 +8,10 @@ import { apiLimiter } from './middleware/rateLimiter.js';
 import { sanitizeInput, sanitizeXSS } from './middleware/sanitize.js';
 import authRoutes from './routes/auth.routes.js';
 import entryRoutes from './routes/entry.routes.js';
-import questionRoutes from './routes/question.routes.js';
-import revisionRoutes from './routes/revision.routes.js';
+import taskRoutes from './routes/task.routes.js';
 import userRoutes from './routes/user.routes.js';
-import scheduleRoutes from './routes/schedule.routes.js';
 import friendRoutes from './routes/friend.routes.js';
+import sharedGoalRoutes from './routes/sharedGoal.routes.js';
 import { startNotificationScheduler } from './scheduler/notificationScheduler.js';
 
 dotenv.config();
@@ -93,11 +92,10 @@ app.get('/health', (req, res) => {
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/entries', entryRoutes);
-app.use('/api/questions', questionRoutes);
-app.use('/api/revisions', revisionRoutes);
+app.use('/api/tasks', taskRoutes);
 app.use('/api/user', userRoutes);
-app.use('/api/schedules', scheduleRoutes);
 app.use('/api/friends', friendRoutes);
+app.use('/api/shared-goals', sharedGoalRoutes);
 
 // Error handling
 app.use(errorHandler);

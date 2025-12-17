@@ -1,8 +1,7 @@
 import Friendship from '../models/Friendship.model.js';
 import User from '../models/User.model.js';
 import DailyEntry from '../models/DailyEntry.model.js';
-import DailySchedule from '../models/DailySchedule.model.js';
-import RevisionSchedule from '../models/RevisionSchedule.model.js';
+import Task from '../models/Task.model.js';
 import { randomBytes } from 'crypto';
 
 // @desc    Send friend request
@@ -218,8 +217,10 @@ const getFriendRequests = async (req, res, next) => {
 const searchUsers = async (req, res, next) => {
   try {
     const { q } = req.query;
+    console.log(`[Search] Query: "${q}", Length: ${q?.length}`);
 
     if (!q || q.trim().length < 2) {
+      console.log('[Search] Query too short, returning 400');
       return res.status(400).json({
         success: false,
         message: 'Search query must be at least 2 characters'
@@ -248,7 +249,8 @@ const searchUsers = async (req, res, next) => {
         name: user.name,
         email: user.email,
         friendshipStatus: friendship ? friendship.status : 'none',
-        friendshipId: friendship ? friendship._id : null
+        friendshipId: friendship ? friendship._id : null,
+        isRequester: friendship ? friendship.requester.toString() === req.user._id.toString() : false
       };
     }));
 
@@ -288,11 +290,10 @@ const getFriendProfile = async (req, res, next) => {
     // Get stats
     const totalEntries = await DailyEntry.countDocuments({ userId: friendId });
     
-    const schedules = await DailySchedule.find({ userId: friendId });
-    const totalProductiveHours = schedules.reduce((sum, s) => sum + (s.productiveHours || 0), 0);
+    const scheduleTasks = await Task.find({ userId: friendId, taskType: 'schedule', completed: true });
+    const totalProductiveHours = scheduleTasks.reduce((sum, t) => sum + ((t.duration || 0) / 60), 0);
     
-    const revisions = await RevisionSchedule.find({ userId: friendId });
-    const totalRevisions = revisions.reduce((sum, r) => sum + (r.revisionHistory?.length || 0), 0);
+    const totalRevisions = await Task.countDocuments({ userId: friendId, taskType: 'revision', completed: true });
 
     // Recent entries (last 7 days)
     const sevenDaysAgo = new Date();
@@ -302,17 +303,19 @@ const getFriendProfile = async (req, res, next) => {
       date: { $gte: sevenDaysAgo }
     }).sort({ date: -1 }).limit(7);
 
-    // Recent schedules (last 7 days including today)
-    const recentSchedules = await DailySchedule.find({
+    // Recent schedule tasks (last 7 days including today)
+    const recentSchedules = await Task.find({
       userId: friendId,
+      taskType: 'schedule',
       date: { $gte: sevenDaysAgo }
     }).sort({ date: -1 }).limit(7);
 
     // Recent revisions (last 30 days)
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const recentRevisions = await RevisionSchedule.find({
+    const recentRevisions = await Task.find({
       userId: friendId,
+      taskType: 'revision',
       createdAt: { $gte: thirtyDaysAgo }
     }).sort({ createdAt: -1 }).limit(10);
 
@@ -350,11 +353,10 @@ const getLeaderboard = async (req, res, next) => {
       const user = await User.findById(userId).select('name email');
       const totalEntries = await DailyEntry.countDocuments({ userId });
       
-      const schedules = await DailySchedule.find({ userId });
-      const totalProductiveHours = schedules.reduce((sum, s) => sum + (s.productiveHours || 0), 0);
+      const scheduleTasks = await Task.find({ userId, taskType: 'schedule', completed: true });
+      const totalProductiveHours = scheduleTasks.reduce((sum, t) => sum + ((t.duration || 0) / 60), 0);
       
-      const revisions = await RevisionSchedule.find({ userId });
-      const totalRevisions = revisions.reduce((sum, r) => sum + (r.revisionHistory?.length || 0), 0);
+      const totalRevisions = await Task.countDocuments({ userId, taskType: 'revision', completed: true });
 
       // Calculate current streak
       const entries = await DailyEntry.find({ userId }).sort({ date: -1 });

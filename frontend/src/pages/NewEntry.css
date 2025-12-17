@@ -1,4 +1,5 @@
 .new-entry {
+  width: 100%;
   max-width: 800px;
   margin: 0 auto;
 }
@@ -40,6 +41,58 @@
   flex: 1;
 }
 
+.revision-input-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.revision-input-container .input {
+  width: 100%;
+}
+
+.frequency-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.label-small {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+.select {
+  padding: 0.5rem 0.75rem;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.select:hover {
+  border-color: var(--color-primary);
+}
+
+.select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.1);
+}
+
+.field-description {
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+  margin: -0.25rem 0 0.75rem 0;
+  line-height: 1.5;
+}
+
 .revision-items {
   display: flex;
   flex-wrap: wrap;
@@ -50,12 +103,27 @@
 .revision-item-tag {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font-size: 0.875rem;
+}
+
+.revision-text {
+  color: var(--color-text-primary);
+  flex: 1;
+}
+
+.revision-frequency {
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .remove-btn {
@@ -89,16 +157,4 @@
   padding: 1.5rem 0;
 }
 
-@media (max-width: 768px) {
-  .form-section {
-    padding: 1.5rem;
-  }
-  
-  .form-actions {
-    flex-direction: column-reverse;
-  }
-  
-  .form-actions .btn {
-    width: 100%;
-  }
-}
+@media (max-width: 768px) {\n  .new-entry {\n    max-width: 100%;\n  }\n\n  .page-header {\n    margin-bottom: 1.25rem;\n  }\n\n  .page-title {\n    font-size: 1.375rem;\n  }\n\n  .entry-form {\n    gap: 1.5rem;\n  }\n\n  .form-section {\n    padding: 1.25rem;\n  }\n\n  .section-title {\n    font-size: 1.125rem;\n    margin-bottom: 1rem;\n  }\n\n  .form-group {\n    margin-bottom: 1.25rem;\n  }\n\n  .label {\n    font-size: 0.875rem;\n    margin-bottom: 0.5rem;\n  }\n\n  .input,\n  .textarea {\n    font-size: 16px; /* Prevents zoom on iOS */\n    padding: 0.75rem;\n  }\n\n  .textarea {\n    min-height: 120px;\n  }\n\n  .question-box {\n    padding: 1.25rem;\n    margin-bottom: 1.25rem;\n  }\n\n  .revision-input-group {\n    flex-direction: column;\n  }\n\n  .revision-input-group .btn {\n    width: 100%;\n  }\n  \n  .form-actions {\n    flex-direction: column-reverse;\n    gap: 0.75rem;\n    padding: 1.25rem 0;\n  }\n\n  .form-actions .btn {\n    width: 100%;\n    padding: 0.875rem 1.5rem;\n    font-size: 1rem;\n  }\n}\n\n@media (max-width: 480px) {\n  .form-section {\n    padding: 1rem;\n  }\n\n  .page-title {\n    font-size: 1.25rem;\n  }\n\n  .section-title {\n    font-size: 1rem;\n  }\n}

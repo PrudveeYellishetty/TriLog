@@ -1,0 +1,144 @@
+import mongoose from 'mongoose';
+
+const participantCompletionSchema = new mongoose.Schema({
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  status: {
+    type: String,
+    enum: ['completed', 'missed', 'cancelled'],
+    required: true
+  },
+  hoursAllocated: Number,
+  hoursSpent: Number,
+  completedAt: Date
+}, { _id: false });
+
+const sharedGoalHistorySchema = new mongoose.Schema({
+  goalId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'SharedGoal',
+    required: true
+  },
+  date: {
+    type: Date,
+    required: true
+  },
+  participants: [participantCompletionSchema],
+  strikeEarned: {
+    type: Boolean,
+    default: false
+  },
+  streakCount: {
+    type: Number,
+    default: 0
+  },
+  notes: String
+}, {
+  timestamps: true
+});
+
+// Compound unique index to prevent duplicate history entries
+sharedGoalHistorySchema.index({ goalId: 1, date: 1 }, { unique: true });
+sharedGoalHistorySchema.index({ goalId: 1, date: -1 });
+
+// Static method to create or update history entry
+sharedGoalHistorySchema.statics.createOrUpdateHistory = async function(goalId, date, allCompleted) {
+  const SharedGoalSchedule = mongoose.model('SharedGoalSchedule');
+  const SharedGoal = mongoose.model('SharedGoal');
+  
+  const startOfDay = new Date(date);
+  startOfDay.setHours(0, 0, 0, 0);
+  const endOfDay = new Date(date);
+  endOfDay.setHours(23, 59, 59, 999);
+
+  // Get all schedules for this goal and date
+  const schedules = await SharedGoalSchedule.find({
+    goalId,
+    scheduledDate: { $gte: startOfDay, $lte: endOfDay }
+  }).populate('userId', 'name email');
+
+  // Build participants array
+  const participants = schedules.map(schedule => ({
+    userId: schedule.userId._id,
+    status: schedule.status === 'completed' ? 'completed' : 'missed',
+    hoursAllocated: schedule.hoursAllocated,
+    hoursSpent: schedule.hoursSpent,
+    completedAt: schedule.completedAt
+  }));
+
+  // Get current streak
+  const goal = await SharedGoal.findById(goalId);
+  const streakCount = goal ? goal.currentStreak : 0;
+
+  // Create or update history
+  const history = await this.findOneAndUpdate(
+    { goalId, date: startOfDay },
+    {
+      goalId,
+      date: startOfDay,
+      participants,
+      strikeEarned: allCompleted,
+      streakCount
+    },
+    { upsert: true, new: true }
+  );
+
+  return history;
+};
+
+// Static method to get history summary
+sharedGoalHistorySchema.statics.getHistorySummary = async function(goalId, userId = null) {
+  const match = { goalId };
+  
+  const history = await this.find(match)
+    .sort({ date: -1 })
+    .limit(30)
+    .populate('goalId', 'goalName category');
+
+  const summary = {
+    totalDays: history.length,
+    strikesEarned: history.filter(h => h.strikeEarned).length,
+    currentStreak: history[0]?.streakCount || 0,
+    completionRate: 0,
+    userStats: null
+  };
+
+  if (history.length > 0) {
+    summary.completionRate = Math.round((summary.strikesEarned / summary.totalDays) * 100);
+  }
+
+  // If userId provided, get user-specific stats
+  if (userId) {
+    const userCompletions = history.filter(h => 
+      h.participants.some(p => 
+        p.userId.toString() === userId.toString() && p.status === 'completed'
+      )
+    );
+
+    const totalHoursAllocated = history.reduce((sum, h) => {
+      const participant = h.participants.find(p => p.userId.toString() === userId.toString());
+      return sum + (participant?.hoursAllocated || 0);
+    }, 0);
+
+    const totalHoursSpent = history.reduce((sum, h) => {
+      const participant = h.participants.find(p => p.userId.toString() === userId.toString());
+      return sum + (participant?.hoursSpent || 0);
+    }, 0);
+
+    summary.userStats = {
+      completions: userCompletions.length,
+      completionRate: Math.round((userCompletions.length / history.length) * 100),
+      totalHoursAllocated: Math.round(totalHoursAllocated * 100) / 100,
+      totalHoursSpent: Math.round(totalHoursSpent * 100) / 100
+    };
+  }
+
+  return { summary, history };
+};
+
+const SharedGoalHistory = mongoose.model('SharedGoalHistory', sharedGoalHistorySchema);
+
+export default SharedGoalHistory;

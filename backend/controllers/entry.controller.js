@@ -1,5 +1,6 @@
 import { validationResult } from 'express-validator';
 import DailyEntry from '../models/DailyEntry.model.js';
+import Task from '../models/Task.model.js';
 import { scheduleRevisions } from '../services/revision.service.js';
 
 // @desc    Get entries for user (with date filter)
@@ -27,9 +28,7 @@ export const getEntries = async (req, res, next) => {
     const entries = await DailyEntry.find(query)
       .sort({ date: -1 })
       .limit(parseInt(limit))
-      .skip(skip)
-      .populate('questionId', 'questionText category')
-      .populate('answerId', 'text');
+      .skip(skip);
 
     const total = await DailyEntry.countDocuments(query);
 
@@ -61,10 +60,10 @@ export const createEntry = async (req, res, next) => {
       });
     }
 
-    const { date, completed, learned, reviseLater, tags } = req.body;
+    const { date, whatDidYouDo, thingsToRevise, tags } = req.body;
     const userId = req.user._id;
 
-    console.log('Creating entry with data:', { date, completed, learned, reviseLater, tags });
+    console.log('Creating entry with data:', { date, whatDidYouDo, thingsToRevise, tags });
 
     // Check if entry already exists for this date
     const existingEntry = await DailyEntry.findOne({ userId, date });
@@ -77,9 +76,9 @@ export const createEntry = async (req, res, next) => {
     }
 
     // Generate IDs for revision items
-    const reviseItems = (reviseLater || []).map((item, index) => ({
+    const reviseItems = (thingsToRevise || []).map((item, index) => ({
       id: `${Date.now()}_${index}`,
-      text: item.text,
+      text: typeof item === 'string' ? item : item.text,
       tags: item.tags || []
     }));
 
@@ -87,9 +86,8 @@ export const createEntry = async (req, res, next) => {
     const entry = await DailyEntry.create({
       userId,
       date,
-      completed,
-      learned,
-      reviseLater: reviseItems,
+      whatDidYouDo,
+      thingsToRevise: reviseItems,
       tags: tags || []
     });
 
@@ -122,9 +120,7 @@ export const getEntry = async (req, res, next) => {
     const entry = await DailyEntry.findOne({
       _id: req.params.id,
       userId: req.user._id
-    })
-      .populate('questionId')
-      .populate('answerId');
+    });
 
     if (!entry) {
       return res.status(404).json({
@@ -168,20 +164,19 @@ export const updateEntry = async (req, res, next) => {
       });
     }
 
-    const { completed, learned, reviseLater, tags } = req.body;
+    const { whatDidYouDo, thingsToRevise, tags } = req.body;
 
     // Track edit history
     const editHistory = entry.meta?.editHistory || [];
-    if (completed && completed !== entry.completed) {
-      editHistory.push({ editedAt: new Date(), field: 'completed' });
+    if (whatDidYouDo && whatDidYouDo !== entry.whatDidYouDo) {
+      editHistory.push({ editedAt: new Date(), field: 'whatDidYouDo' });
     }
-    if (learned && learned !== entry.learned) {
-      editHistory.push({ editedAt: new Date(), field: 'learned' });
+    if (thingsToRevise) {
+      editHistory.push({ editedAt: new Date(), field: 'thingsToRevise' });
     }
 
     // Update fields
-    if (completed !== undefined) entry.completed = completed;
-    if (learned !== undefined) entry.learned = learned;
+    if (whatDidYouDo !== undefined) entry.whatDidYouDo = whatDidYouDo;
     if (tags !== undefined) entry.tags = tags;
     
     entry.meta = {
@@ -189,10 +184,10 @@ export const updateEntry = async (req, res, next) => {
       editHistory
     };
 
-    // Handle reviseLater updates
-    if (reviseLater !== undefined) {
-      // Process the incoming reviseLater array
-      const processedItems = reviseLater.map((item, index) => {
+    // Handle thingsToRevise updates
+    if (thingsToRevise !== undefined) {
+      // Process the incoming thingsToRevise array
+      const processedItems = thingsToRevise.map((item, index) => {
         if (typeof item === 'string') {
           // If it's just a string, create a new item
           return {
@@ -214,10 +209,29 @@ export const updateEntry = async (req, res, next) => {
       });
 
       // Find truly new items (not in original entry)
-      const existingIds = new Set(entry.reviseLater.map(item => item.id));
+      const existingIds = new Set(entry.thingsToRevise.map(item => item.id));
       const newItems = processedItems.filter(item => !existingIds.has(item.id));
 
-      entry.reviseLater = processedItems;
+      // Find removed items (items that were in original entry but not in updated list)
+      const updatedIds = new Set(processedItems.map(item => item.id));
+      const removedItems = entry.thingsToRevise.filter(item => !updatedIds.has(item.id));
+
+      // Delete revision tasks for removed items
+      if (removedItems.length > 0) {
+        const removedItemIds = removedItems.map(item => item.id);
+        try {
+          const deleteResult = await Task.deleteMany({
+            taskType: 'revision',
+            'revisionData.entryId': entry._id,
+            'revisionData.revisionItemId': { $in: removedItemIds }
+          });
+          console.log(`Deleted ${deleteResult.deletedCount} revision tasks for removed items`);
+        } catch (deleteError) {
+          console.error('Failed to delete revision tasks for removed items:', deleteError);
+        }
+      }
+
+      entry.thingsToRevise = processedItems;
 
       // Schedule revisions for new items only
       if (newItems.length > 0) {
@@ -225,6 +239,33 @@ export const updateEntry = async (req, res, next) => {
           await scheduleRevisions(entry, newItems);
         } catch (revisionError) {
           console.error('Failed to schedule revisions:', revisionError);
+        }
+      }
+
+      // Update existing revision tasks if text changed
+      const existingItems = processedItems.filter(item => existingIds.has(item.id));
+      for (const item of existingItems) {
+        const originalItem = entry.thingsToRevise.find(i => i.id === item.id);
+        // Note: entry.thingsToRevise is already updated above, so we need to check against what we had before.
+        // Actually, we can't easily check "before" state here unless we kept a copy.
+        // But we can just blindly update the tasks for these IDs to the new text.
+        try {
+           await Task.updateMany(
+             {
+               taskType: 'revision',
+               'revisionData.entryId': entry._id,
+               'revisionData.revisionItemId': item.id,
+               completed: false // Only update pending tasks
+             },
+             {
+               $set: {
+                 name: `Revision: ${item.text.substring(0, 50)}${item.text.length > 50 ? '...' : ''}`,
+                 'revisionData.originalText': item.text
+               }
+             }
+           );
+        } catch (updateError) {
+           console.error(`Failed to update revision text for item ${item.id}:`, updateError);
         }
       }
     }
@@ -253,6 +294,17 @@ export const deleteEntry = async (req, res, next) => {
         message: 'Entry not found',
         requestId: req.requestId
       });
+    }
+
+    // Delete all associated revision tasks
+    try {
+      const deleteResult = await Task.deleteMany({
+        taskType: 'revision',
+        'revisionData.entryId': entry._id
+      });
+      console.log(`Deleted ${deleteResult.deletedCount} revision tasks for deleted entry`);
+    } catch (deleteError) {
+      console.error('Failed to delete revision tasks:', deleteError);
     }
 
     await entry.deleteOne();

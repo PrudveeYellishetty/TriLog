@@ -185,6 +185,12 @@
 }
 
 /* Responsive */
+@media (max-width: 1366px) {
+  .verify-card {
+    padding: 2rem;
+  }
+}
+
 @media (max-width: 768px) {
   .verify-email-container {
     padding: 40px 30px;

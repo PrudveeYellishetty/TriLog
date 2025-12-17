@@ -17,18 +17,21 @@ function Revisions() {
   const [confidence, setConfidence] = useState(3)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['revisions', userId, filter, page],
+    queryKey: ['tasks', 'revision', userId, filter, page],
     queryFn: async () => {
-      const status = filter === 'all' ? '' : `status=${filter}&`
-      const response = await api.get(`/revisions?${status}limit=10&page=${page}`)
-      return response.data
+      const statusParam = filter === 'all' ? '' : `&status=${filter}`
+      const response = await api.get(`/tasks?type=revision&limit=10&page=${page}${statusParam}`)
+      return {
+        revisions: response.data.data || [],
+        pagination: response.data.pagination || { total: 0, page: 1, pages: 1 }
+      }
     },
     enabled: !!userId,
   })
 
   const completeRevisionMutation = useMutation({
     mutationFn: async ({ id, responseText, confidence }) => {
-      const response = await api.post(`/revisions/${id}/complete`, {
+      const response = await api.post(`/tasks/${id}/complete-revision`, {
         responseText,
         confidence,
       })
@@ -36,7 +39,7 @@ function Revisions() {
     },
     onSuccess: () => {
       toast.success('Revision completed!')
-      queryClient.invalidateQueries({ queryKey: ['revisions'] })
+      queryClient.invalidateQueries({ queryKey: ['tasks', 'revision'] })
       queryClient.invalidateQueries({ queryKey: ['entries'] })
       setActiveRevisionId(null)
       setRevisionResponse('')
@@ -109,30 +112,38 @@ function Revisions() {
           </div>
         ) : (
           <div className="revisions-list">
-            {revisions.map((revision) => (
+            {revisions.map((revision) => {
+              const revisionType = revision.revisionData?.revisionType || 1
+              const originalText = revision.revisionData?.originalText || revision.name
+              const status = revision.revisionData?.status || (revision.completed ? 'completed' : 'pending')
+              const scheduledAt = revision.date || revision.createdAt
+              const entryId = revision.revisionData?.entryId
+              const completedAt = revision.completedAt
+              
+              return (
               <div key={revision._id} className="revision-card card glass-card">
                 <div className="revision-header">
                   <div className="revision-meta">
-                    <span className="revision-type-badge">Day {revision.revisionType}</span>
+                    <span className="revision-type-badge">Day {revisionType}</span>
                     <span className="revision-date">
-                      {format(new Date(revision.scheduledAt), 'MMM d, yyyy')}
+                      {format(new Date(scheduledAt), 'MMM d, yyyy')}
                     </span>
                   </div>
-                  <div className={`revision-status ${revision.status}`}>
-                    {revision.status}
+                  <div className={`revision-status ${status}`}>
+                    {status}
                   </div>
                 </div>
 
                 <div className="revision-content">
-                  <p className="revision-text">{revision.originalText}</p>
-                  {revision.entryId && (
+                  <p className="revision-text">{originalText}</p>
+                  {entryId && (
                     <p className="revision-source">
-                      From entry on {format(new Date(revision.entryId.date), 'MMM d, yyyy')}
+                      From entry on {format(new Date(entryId.date || entryId), 'MMM d, yyyy')}
                     </p>
                   )}
                 </div>
 
-                {revision.status === 'pending' && (
+                {status === 'pending' && (
                   <div className="revision-actions">
                     {activeRevisionId === revision._id ? (
                       <div className="revision-response-form" style={{ width: '100%' }}>
@@ -197,14 +208,14 @@ function Revisions() {
                   </div>
                 )}
 
-                {revision.status === 'completed' && revision.completedAt && (
+                {status === 'completed' && completedAt && (
                   <div className="revision-completed">
                     <CheckCircle size={16} />
-                    <span>Completed {format(new Date(revision.completedAt), 'MMM d, yyyy')}</span>
+                    <span>Completed {format(new Date(completedAt), 'MMM d, yyyy')}</span>
                   </div>
                 )}
               </div>
-            ))}
+            )})}
           </div>
         )}
 

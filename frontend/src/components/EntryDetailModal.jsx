@@ -12,13 +12,13 @@ function EntryDetailModal({ entry, onClose }) {
   const { data: revisionsData } = useQuery({
     queryKey: ['revisions', 'completed', entry?.date],
     queryFn: async () => {
-      const response = await api.get(`/revisions?completedDate=${entry.date}&limit=100`)
+      const response = await api.get(`/tasks?type=revision&completedDate=${entry.date}`)
       return response.data
     },
     enabled: !!entry?.date,
   })
 
-  const completedRevisions = revisionsData?.revisions || []
+  const completedRevisions = revisionsData?.data?.tasks || []
 
   if (!entry) return null
 

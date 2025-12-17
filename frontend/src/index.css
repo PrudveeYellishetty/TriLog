@@ -6,6 +6,20 @@
 
 html {
   color-scheme: light;
+  font-size: 16px; /* Base font size */
+}
+
+/* Responsive font scaling for different screen sizes */
+@media (max-width: 1440px) {
+  html {
+    font-size: 15px; /* Slightly smaller for medium laptops */
+  }
+}
+
+@media (max-width: 1366px) {
+  html {
+    font-size: 14px; /* Optimized for 14" laptops */
+  }
 }
 
 :root[data-theme='dark'] {
@@ -142,7 +156,7 @@ code {
 
 /* Utility Classes */
 .container {
-  max-width: 1200px;
+  max-width: clamp(900px, 90vw, 1200px);
   margin: 0 auto;
   padding: 0 1rem;
 }
@@ -369,6 +383,12 @@ code {
 }
 
 /* Responsive */
+@media (max-width: 1366px) {
+  .card {
+    padding: 1.25rem;
+  }
+}
+
 @media (max-width: 768px) {
   .container {
     padding: 0 0.75rem;

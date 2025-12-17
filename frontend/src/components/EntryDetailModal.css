@@ -295,6 +295,12 @@
 }
 
 /* Responsive */
+@media (max-width: 1366px) {
+  .modal-content {
+    max-width: 90vw;
+  }
+}
+
 @media (max-width: 768px) {
   .modal-content {
     max-height: 95vh;

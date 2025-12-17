@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import RevisionSchedule from '../models/RevisionSchedule.model.js';
+import Task from '../models/Task.model.js';
 import User from '../models/User.model.js';
 import { getEmailConfigStatus, sendRevisionEmailNotification } from '../services/notification.service.js';
 
@@ -60,9 +60,10 @@ const countEmailsSentTodayUtc = async (userId) => {
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 1);
 
-  return await RevisionSchedule.countDocuments({
+  return await Task.countDocuments({
     userId,
-    notifiedAt: { $gte: start, $lt: end },
+    taskType: 'revision',
+    'revisionData.notifiedAt': { $gte: start, $lt: end },
   });
 };
 
@@ -85,11 +86,12 @@ export const startNotificationScheduler = () => {
     const now = new Date();
 
     try {
-      const due = await RevisionSchedule.find({
-        status: 'pending',
-        scheduledAt: { $lte: now },
+      const due = await Task.find({
+        taskType: 'revision',
+        'revisionData.status': 'pending',
+        date: { $lte: now },
       })
-        .sort({ scheduledAt: 1 })
+        .sort({ date: 1 })
         .limit(batchSize)
         .lean();
 
@@ -117,9 +119,14 @@ export const startNotificationScheduler = () => {
           const sendResult = await sendRevisionEmailNotification({ user, revision });
           if (sendResult?.skipped) continue;
 
-          await RevisionSchedule.updateOne(
-            { _id: revision._id, status: 'pending' },
-            { $set: { status: 'notified', notifiedAt: new Date() } }
+          await Task.updateOne(
+            { _id: revision._id, 'revisionData.status': 'pending' },
+            { 
+              $set: { 
+                'revisionData.status': 'notified', 
+                'revisionData.notifiedAt': new Date() 
+              } 
+            }
           );
         } catch (innerError) {
           console.error('NotificationScheduler: Failed processing revision:', revision?._id, innerError);

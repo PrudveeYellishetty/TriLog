@@ -198,8 +198,7 @@ export const getUserStats = async (req, res, next) => {
     
     // Import models here to avoid circular dependencies
     const DailyEntry = (await import('../models/DailyEntry.model.js')).default;
-    const RevisionSchedule = (await import('../models/RevisionSchedule.model.js')).default;
-    const DailyAnswer = (await import('../models/DailyAnswer.model.js')).default;
+    const Task = (await import('../models/Task.model.js')).default;
 
     // Get total entries
     const totalEntries = await DailyEntry.countDocuments({ userId });
@@ -240,18 +239,17 @@ export const getUserStats = async (req, res, next) => {
     }
 
     // Get revision stats
-    const pendingRevisions = await RevisionSchedule.countDocuments({
+    const pendingRevisions = await Task.countDocuments({
       userId,
-      status: 'pending'
+      taskType: 'revision',
+      completed: false
     });
 
-    const completedRevisions = await RevisionSchedule.countDocuments({
+    const completedRevisions = await Task.countDocuments({
       userId,
-      status: 'completed'
+      taskType: 'revision',
+      completed: true
     });
-
-    // Get questions answered
-    const questionsAnswered = await DailyAnswer.countDocuments({ userId });
 
     res.json({
       stats: {
@@ -260,7 +258,6 @@ export const getUserStats = async (req, res, next) => {
         currentStreak,
         pendingRevisions,
         completedRevisions,
-        questionsAnswered,
         memberSince: req.user.createdAt
       }
     });

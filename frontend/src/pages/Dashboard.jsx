@@ -24,6 +24,7 @@ function Dashboard() {
       return response.data
     },
     enabled: !!userId,
+    staleTime: 1000 * 60 * 5, // 5 minutes
   })
 
   // Get user stats
@@ -34,6 +35,7 @@ function Dashboard() {
       return response.data
     },
     enabled: !!userId,
+    staleTime: 1000 * 60 * 10, // 10 minutes
   })
 
   // Get recent entries for analytics
@@ -44,16 +46,18 @@ function Dashboard() {
       return response.data
     },
     enabled: !!userId,
+    staleTime: 1000 * 60 * 5, // 5 minutes
   })
 
   // Get pending revisions
-  const { data: revisionsData } = useQuery({
-    queryKey: ['revisions', userId, 'pending'],
+  const { data: revisionsData, isLoading: revisionsLoading } = useQuery({
+    queryKey: ['revisions', userId, 'pending', today],
     queryFn: async () => {
-      const response = await api.get('/revisions?status=pending&limit=5')
+      const response = await api.get(`/tasks/revisions/pending?date=${today}`)
       return response.data
     },
     enabled: !!userId,
+    staleTime: 1000 * 60 * 5, // 5 minutes
   })
 
   const todayEntry = todayData?.entries?.[0]
@@ -300,17 +304,6 @@ function Dashboard() {
 
           <div className="insight-card card glass-card">
             <div className="insight-icon">
-              <Award size={20} />
-            </div>
-            <div className="insight-content">
-              <div className="insight-value">{stats?.questionsAnswered || 0}</div>
-              <div className="insight-label">Questions Answered</div>
-              <div className="insight-desc">total responses</div>
-            </div>
-          </div>
-
-          <div className="insight-card card glass-card">
-            <div className="insight-icon">
               <Zap size={20} />
             </div>
             <div className="insight-content">
@@ -353,7 +346,7 @@ function Dashboard() {
                 <div className="revision-content">
                   <p className="revision-text">{revision.originalText}</p>
                   <p className="revision-date">
-                    From {format(new Date(revision.entryId?.date), 'MMM d, yyyy')}
+                    {revision.entryId?.date ? `From ${format(new Date(revision.entryId.date), 'MMM d, yyyy')}` : 'From entry'}
                   </p>
                 </div>
               </div>
@@ -382,10 +375,10 @@ function Dashboard() {
                 <div className="date-month">{format(new Date(entry.date), 'MMM')}</div>
               </div>
               <div className="activity-content">
-                <p className="activity-text">{entry.completed}</p>
+                <p className="activity-text">{entry.whatDidYouDo || entry.completed}</p>
                 <div className="activity-meta">
-                  {entry.reviseLater?.length > 0 && (
-                    <span className="meta-badge">{entry.reviseLater.length} to review</span>
+                  {(entry.thingsToRevise?.length > 0 || entry.reviseLater?.length > 0) && (
+                    <span className="meta-badge">{(entry.thingsToRevise || entry.reviseLater).length} to review</span>
                   )}
                   <span className="meta-time">{format(new Date(entry.createdAt), 'h:mm a')}</span>
                 </div>

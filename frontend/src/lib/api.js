@@ -1,7 +1,8 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5001/api',
+  baseURL: '/api',
+  timeout: 15000, // 15 seconds timeout
   headers: {
     'Content-Type': 'application/json',
   },
@@ -38,7 +39,7 @@ api.interceptors.response.use(
         }
 
         const response = await axios.post(
-          `${import.meta.env.VITE_API_URL || 'http://localhost:5001/api'}/auth/refresh`,
+          '/api/auth/refresh',
           { refreshToken }
         )
 
@@ -63,3 +64,34 @@ api.interceptors.response.use(
 )
 
 export default api
+
+// ===== Shared Goals API =====
+export const sharedGoalsAPI = {
+  // Create a new shared goal
+  create: (data) => api.post('/shared-goals', data),
+  
+  // Get all shared goals
+  getAll: (params = {}) => api.get('/shared-goals', { params }),
+  
+  // Get single shared goal
+  getById: (id) => api.get(`/shared-goals/${id}`),
+  
+  // Accept or reject a shared goal invitation
+  respond: (id, response) => api.patch(`/shared-goals/${id}/respond`, { response }),
+  
+  // Schedule a shared goal
+  schedule: (id, data) => api.post(`/shared-goals/${id}/schedule`, data),
+  
+  // Get schedules for a goal
+  getSchedules: (id, params = {}) => api.get(`/shared-goals/${id}/schedules`, { params }),
+  
+  // Mark schedule as complete
+  completeSchedule: (scheduleId, data) => api.patch(`/shared-goals/schedule/${scheduleId}/complete`, data),
+  
+  // Get goal history
+  getHistory: (id) => api.get(`/shared-goals/${id}/history`),
+  
+  // Delete/Cancel a goal
+  delete: (id) => api.delete(`/shared-goals/${id}`)
+}
+

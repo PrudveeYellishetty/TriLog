@@ -25,6 +25,17 @@ const friendshipSchema = new mongoose.Schema({
   },
   respondedAt: {
     type: Date
+  },
+  currentStreak: {
+    type: Number,
+    default: 0
+  },
+  longestStreak: {
+    type: Number,
+    default: 0
+  },
+  lastStreakDate: {
+    type: Date
   }
 }, {
   timestamps: true
@@ -60,7 +71,9 @@ friendshipSchema.statics.getFriendsList = async function(userId) {
       friendId: friend._id,
       name: friend.name,
       email: friend.email,
-      since: f.respondedAt || f.createdAt
+      since: f.respondedAt || f.createdAt,
+      currentStreak: f.currentStreak || 0,
+      longestStreak: f.longestStreak || 0
     };
   });
 };

@@ -1,5 +1,6 @@
 .revisions-page {
-  max-width: 900px;
+  width: 100%;
+  max-width: 1200px;
   margin: 0 auto;
 }
 
@@ -133,6 +134,16 @@
   color: var(--color-success);
   font-size: 0.875rem;
   font-weight: 500;
+}
+
+@media (max-width: 1366px) {
+  .page-header {
+    margin-bottom: 1.5rem;
+  }
+  
+  .filter-controls {
+    gap: 0.875rem;
+  }
 }
 
 @media (max-width: 768px) {

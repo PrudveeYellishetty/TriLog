@@ -8,7 +8,7 @@ const reviseItemSchema = new mongoose.Schema({
   text: {
     type: String,
     required: true,
-    maxlength: 500
+    maxlength: 1000
   },
   tags: [{
     type: String,
@@ -28,19 +28,13 @@ const dailyEntrySchema = new mongoose.Schema({
     required: true,
     index: true
   },
-  completed: {
+  whatDidYouDo: {
     type: String,
-    required: [true, 'Completed field is required'],
-    maxlength: 500,
+    required: [true, 'What did you do today is required'],
+    maxlength: 1000,
     trim: true
   },
-  learned: {
-    type: String,
-    required: [true, 'Learned field is required'],
-    maxlength: 500,
-    trim: true
-  },
-  reviseLater: {
+  thingsToRevise: {
     type: [reviseItemSchema],
     default: []
   },
@@ -49,16 +43,6 @@ const dailyEntrySchema = new mongoose.Schema({
     trim: true,
     maxlength: 50
   }],
-  questionId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'DailyQuestion',
-    default: null
-  },
-  answerId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'DailyAnswer',
-    default: null
-  },
   meta: {
     deviceInfo: String,
     offlineSync: { type: Boolean, default: false },

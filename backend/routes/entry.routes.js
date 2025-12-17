@@ -17,16 +17,14 @@ router.use(protect);
 // Validation rules
 const createEntryValidation = [
   body('date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be in YYYY-MM-DD format'),
-  body('completed').trim().notEmpty().withMessage('Completed field is required').isLength({ max: 500 }),
-  body('learned').trim().notEmpty().withMessage('Learned field is required').isLength({ max: 500 }),
-  body('reviseLater').optional().isArray(),
+  body('whatDidYouDo').trim().notEmpty().withMessage('What did you do today is required').isLength({ max: 1000 }),
+  body('thingsToRevise').optional().isArray(),
   body('tags').optional().isArray()
 ];
 
 const updateEntryValidation = [
-  body('completed').optional().trim().isLength({ max: 500 }),
-  body('learned').optional().trim().isLength({ max: 500 }),
-  body('reviseLater').optional().isArray(),
+  body('whatDidYouDo').optional().trim().isLength({ max: 1000 }),
+  body('thingsToRevise').optional().isArray(),
   body('tags').optional().isArray()
 ];
 

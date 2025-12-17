@@ -5,8 +5,8 @@
 
 .content-shell {
   flex: 1;
-  margin-left: 280px;
-  width: calc(100% - 280px);
+  margin-left: clamp(220px, 18vw, 280px);
+  width: calc(100% - clamp(220px, 18vw, 280px));
 }
 
 .layout.sidebar-closed .content-shell {
@@ -15,7 +15,7 @@
 }
 
 .sidebar {
-  width: 280px;
+  width: clamp(220px, 18vw, 280px);
   background: var(--color-surface);
   border-right: 1px solid var(--color-border);
   display: flex;
@@ -51,22 +51,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 65px;
-  width: 65px;
-  height: 65px;
+  flex: 0 0 clamp(50px, 5vw, 65px);
+  width: clamp(50px, 5vw, 65px);
+  height: clamp(50px, 5vw, 65px);
 }
 
 .trilog-mark {
-  width: 65px;
-  height: 65px;
+  width: clamp(50px, 5vw, 65px);
+  height: clamp(50px, 5vw, 65px);
   border-radius: 10px;
   display: inline-block;
   object-fit: contain;
 }
 
 .sidebar-brand-icon .trilog-mark {
-  width: 65px !important;
-  height: 65px !important;
+  width: clamp(50px, 5vw, 65px) !important;
+  height: clamp(50px, 5vw, 65px) !important;
 }
 
 .trilog-mark--dark {
@@ -107,7 +107,7 @@
 }
 
 .tagline {
-  font-size: 0.9rem;
+  font-size: clamp(0.8rem, 1.5vw, 0.9rem);
   font-weight: 600;
   color: var(--color-primary);
   margin: 0;
@@ -296,6 +296,21 @@
 }
 
 
+@media (max-width: 1366px) {
+  .sidebar-header {
+    padding: 1.5rem 1.25rem;
+  }
+  
+  .nav-item {
+    padding: 0.625rem 1.25rem;
+    font-size: 0.875rem;
+  }
+  
+  .sidebar-footer {
+    padding: 1.25rem;
+  }
+}
+
 @media (max-width: 1024px) {
   .sidebar {
     width: 240px;
@@ -307,18 +322,40 @@
   }
 }
 
+/* Mobile Optimization */
 @media (max-width: 768px) {
   .sidebar {
-    width: 86%;
-    max-width: 320px;
+    width: 280px;
+    max-width: 85vw;
     height: 100vh;
     position: fixed;
     top: 0;
     left: 0;
     border-right: 1px solid var(--color-border);
-    border-bottom: none;
-    z-index: 50;
-    box-shadow: var(--shadow-lg);
+    z-index: 999;
+    box-shadow: 2px 0 20px rgba(0, 0, 0, 0.3);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .layout.sidebar-closed .sidebar {
+    transform: translateX(-100%);
+  }
+
+  .layout.sidebar-open .sidebar {
+    transform: translateX(0);
+  }
+
+  /* Overlay backdrop for mobile */
+  .layout.sidebar-open::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 998;
+    animation: fadeIn 0.3s ease;
   }
 
   .content-shell {
@@ -331,31 +368,97 @@
   }
 
   .topbar-inner {
-    padding: 1rem;
+    padding: 0.875rem 1rem;
+    gap: 0.75rem;
+  }
+
+  .topbar-title {
+    font-size: 1rem;
   }
 
   .main-content {
     padding: 1rem;
   }
   
+  /* Vertical stacked navigation for mobile */
   .nav {
     display: flex;
-    padding: 0;
+    flex-direction: column;
+    padding: 0.5rem 0;
+    gap: 0.25rem;
   }
   
   .nav-item {
-    flex: 1;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.75rem 0.5rem;
-    font-size: 0.75rem;
-    text-align: center;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.875rem 1.5rem;
+    font-size: 0.938rem;
+    min-height: 48px; /* Better touch target */
     border-right: none;
-    border-bottom: 3px solid transparent;
+    border-left: 3px solid transparent;
   }
   
   .nav-item.active {
     border-right: none;
-    border-bottom-color: var(--color-primary);
+    border-left-color: var(--color-primary);
+    background: var(--color-primary-soft);
+  }
+
+  .sidebar-header {
+    padding: 1.25rem 1.25rem;
+  }
+
+  .sidebar-brand {
+    gap: 0.75rem;
+  }
+
+  .tagline {
+    font-size: 0.813rem;
+  }
+
+  .sidebar-footer {
+    padding: 1.25rem;
+  }
+
+  .user-info {
+    margin-bottom: 0.75rem;
+  }
+
+  .theme-switch {
+    padding: 0.625rem 0.875rem;
+    font-size: 0.875rem;
+  }
+
+  .switch-label {
+    font-size: 0.75rem;
+  }
+}
+
+/* Extra small mobile phones */
+@media (max-width: 480px) {
+  .sidebar {
+    width: 100vw;
+    max-width: 100vw;
+  }
+
+  .topbar-inner {
+    padding: 0.75rem;
+  }
+
+  .topbar-title {
+    font-size: 0.938rem;
+  }
+
+  .main-content {
+    padding: 0.75rem;
+  }
+
+  .theme-switch {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .switch-label {
+    display: none; /* Hide label on very small screens */
   }
 }

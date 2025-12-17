@@ -11,8 +11,7 @@ import Revisions from './pages/Revisions'
 import Settings from './pages/Settings'
 import Profile from './pages/Profile'
 import VerifyEmail from './pages/VerifyEmail'
-import Friends from './pages/Friends'
-import FriendProfile from './pages/FriendProfile'
+import SharedGoals from './pages/SharedGoals'
 
 function App() {
   const { isAuthenticated } = useAuthStore()
@@ -30,8 +29,7 @@ function App() {
         <Route path="calendar" element={<Calendar />} />
         <Route path="schedule" element={<Schedule />} />
         <Route path="revisions" element={<Revisions />} />
-        <Route path="friends" element={<Friends />} />
-        <Route path="friends/:userId" element={<FriendProfile />} />
+        <Route path="friends" element={<SharedGoals />} />
         <Route path="settings" element={<Settings />} />
         <Route path="profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/" replace />} />

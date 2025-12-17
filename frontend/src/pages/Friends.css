@@ -1,5 +1,6 @@
 .friends-container {
   padding: 2rem;
+  width: 100%;
   max-width: 1400px;
   margin: 0 auto;
 }
@@ -657,6 +658,20 @@
 }
 
 /* Responsive */
+@media (max-width: 1366px) {
+  .friends-container {
+    padding: 1.5rem;
+  }
+  
+  .friends-header h1 {
+    font-size: 1.75rem;
+  }
+  
+  .friends-tabs .tab {
+    padding: 0.875rem 1.25rem;
+  }
+}
+
 @media (max-width: 1024px) {
   .friends-grid {
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -687,24 +702,18 @@
     font-size: 0.875rem;
   }
 
-  .friends-content {
-    padding: 1.5rem;
-  }
+  .friends-content {\n    padding: 1.25rem;\n  }\n\n  /* Scrollable tabs */\n  .friends-tabs {\n    scrollbar-width: none;\n    -ms-overflow-style: none;\n  }\n\n  .friends-tabs::-webkit-scrollbar {\n    display: none;\n  }\n\n  .friends-tabs .tab {\n    flex-shrink: 0;\n  }\n\n  .search-bar {\n    flex-direction: column;\n    gap: 0.75rem;\n  }\n\n  .search-input {\n    width: 100%;\n  }\n\n  .filter-buttons {\n    overflow-x: auto;\n    scrollbar-width: none;\n  }\n\n  .filter-buttons::-webkit-scrollbar {\n    display: none;\n  }
 
   .friends-grid {
-    grid-template-columns: 1fr;
-  }
+    grid-template-columns: 1fr;\n    gap: 0.875rem;\n  }
 
   .friend-card,
   .request-card,
   .user-card {
     padding: 1rem;
-  }
+  }\n\n  .friend-avatar {\n    width: 50px;\n    height: 50px;\n    font-size: 1.25rem;\n  }\n\n  .friend-actions,\n  .request-actions {\n    flex-wrap: wrap;\n    gap: 0.5rem;\n  }\n\n  .friend-actions .btn {\n    flex: 1;\n    min-width: 100px;\n    font-size: 0.813rem;\n  }
 
   .leaderboard-section {
     margin: -1.5rem;
     padding: 1.5rem;
-  }
-
-
-}
+  }\n}\n\n@media (max-width: 480px) {\n  .friends-container {\n    padding: 0.75rem;\n  }\n\n  .friends-header h1 {\n    font-size: 1.25rem;\n  }\n\n  .friends-content {\n    padding: 1rem;\n  }\n\n  .friend-actions .btn {\n    font-size: 0.75rem;\n  }\n}

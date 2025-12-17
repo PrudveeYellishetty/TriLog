@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 // General API rate limiter
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per windowMs
+  max: 1000, // Increased for development/testing
   message: {
     errorCode: 'RATE_LIMIT_EXCEEDED',
     message: 'Too many requests from this IP, please try again later.'
@@ -15,7 +15,7 @@ export const apiLimiter = rateLimit({
 // Strict limiter for auth endpoints
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // Limit each IP to 5 requests per windowMs
+  max: 50, // Increased for testing multiple accounts
   skipSuccessfulRequests: false,
   message: {
     errorCode: 'AUTH_RATE_LIMIT',
@@ -28,7 +28,7 @@ export const authLimiter = rateLimit({
 // Moderate limiter for entry creation
 export const entryLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 50, // Max 50 entries per hour
+  max: 500, // Increased for testing
   message: {
     errorCode: 'ENTRY_RATE_LIMIT',
     message: 'Too many entries created, please try again later.'
@@ -40,7 +40,7 @@ export const entryLimiter = rateLimit({
 // Lenient limiter for read operations
 export const readLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
-  max: 60, // 60 requests per minute
+  max: 200, // Increased for testing
   skipSuccessfulRequests: true,
   message: {
     errorCode: 'READ_RATE_LIMIT',

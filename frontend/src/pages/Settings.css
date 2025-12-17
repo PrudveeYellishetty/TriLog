@@ -1,5 +1,6 @@
 .settings-page {
-  max-width: 800px;
+  width: 100%;
+  max-width: 900px;
   margin: 0 auto;
 }
 
@@ -87,6 +88,87 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   margin-top: 1rem;
+}
+
+@media (max-width: 768px) {
+  .settings-page {
+    max-width: 100%;
+  }
+
+  .page-header {
+    margin-bottom: 1.25rem;
+  }
+
+  .page-header h1 {
+    font-size: 1.375rem;
+  }
+
+  .page-header p {
+    font-size: 0.875rem;
+  }
+
+  .settings-section {
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+
+  .section-header h2 {
+    font-size: 1.125rem;
+  }
+
+  .section-header p {
+    font-size: 0.813rem;
+  }
+
+  .setting-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.875rem;
+    padding: 1rem 0;
+  }
+
+  .setting-info {
+    flex: none;
+    width: 100%;
+  }
+
+  .setting-label {
+    font-size: 0.938rem;
+  }
+
+  .setting-description {
+    font-size: 0.813rem;
+  }
+
+  .setting-control {
+    width: 100%;
+  }
+
+  .setting-control .btn,
+  .setting-control .input,
+  .setting-control select {
+    width: 100%;
+    font-size: 16px; /* Prevents zoom on iOS */
+  }
+
+  /* Toggle switches */
+  .toggle-switch {
+    align-self: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .settings-section {
+    padding: 1rem;
+  }
+
+  .page-header h1 {
+    font-size: 1.25rem;
+  }
+
+  .section-header h2 {
+    font-size: 1rem;
+  }
 }
 
 @media (max-width: 768px) {

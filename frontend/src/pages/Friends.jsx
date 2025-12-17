@@ -46,21 +46,42 @@ export default function Friends() {
   const { data: searchResults = [], isLoading: searching } = useQuery({
     queryKey: ['search-users', searchQuery],
     queryFn: async () => {
-      if (!searchQuery.trim()) return [];
-      const response = await api.get(`/friends/search?q=${searchQuery}`);
-      return response.data.data;
+      const trimmedQuery = searchQuery.trim();
+      if (!trimmedQuery || trimmedQuery.length < 2) return [];
+      console.log('Searching for:', trimmedQuery);
+      try {
+        const response = await api.get(`/friends/search?q=${encodeURIComponent(trimmedQuery)}`);
+        return response.data.data;
+      } catch (error) {
+        console.error('Search failed:', error);
+        return [];
+      }
     },
-    enabled: searchQuery.trim().length > 0
+    enabled: !!searchQuery && searchQuery.trim().length >= 2,
+    retry: false,
+    staleTime: 30000,
   });
 
   // Send friend request mutation
   const sendRequestMutation = useMutation({
     mutationFn: async (userId) => {
-      await api.post(`/friends/request/${userId}`);
+      console.log('Sending friend request to:', userId);
+      const response = await api.post(`/friends/request/${userId}`);
+      return response.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['search-users']);
+      console.log('Friend request sent successfully');
+      toast.success('Friend request sent!');
+      queryClient.invalidateQueries({ queryKey: ['search-users'], refetchType: 'none' });
       queryClient.invalidateQueries(['friends']);
+      // Manually refetch search if query is valid
+      if (searchQuery && searchQuery.trim().length >= 2) {
+        queryClient.invalidateQueries({ queryKey: ['search-users', searchQuery] });
+      }
+    },
+    onError: (error) => {
+      console.error('Friend request failed:', error);
+      toast.error(error.response?.data?.message || 'Failed to send friend request');
     }
   });
 
@@ -210,14 +231,14 @@ export default function Friends() {
               <button
                 className="btn-accept"
                 onClick={() => handleAcceptRequest(request._id)}
-                disabled={acceptRequestMutation.isLoading}
+                disabled={acceptRequestMutation.isPending}
               >
                 <Check size={16} /> Accept
               </button>
               <button
                 className="btn-reject"
                 onClick={() => handleRejectRequest(request._id)}
-                disabled={rejectRequestMutation.isLoading}
+                disabled={rejectRequestMutation.isPending}
               >
                 <X size={16} /> Reject
               </button>
@@ -249,7 +270,13 @@ export default function Friends() {
               <div className="empty-state">No users found</div>
             ) : (
               <div className="users-list">
-                {searchResults.map((user) => (
+                {searchResults.map((user) => {
+                  console.log('User data:', {
+                    name: user.name,
+                    status: user.friendshipStatus,
+                    mutationPending: sendRequestMutation.isPending
+                  });
+                  return (
                   <div key={user._id} className="user-card">
                     <div className="friend-avatar">
                       {user.name.charAt(0).toUpperCase()}
@@ -262,21 +289,40 @@ export default function Friends() {
                       {user.friendshipStatus === 'none' && (
                         <button
                           className="btn-add"
-                          onClick={() => handleSendRequest(user._id)}
-                          disabled={sendRequestMutation.isLoading}
+                          onClick={() => {
+                            console.log('Clicking Add Friend for:', user._id);
+                            handleSendRequest(user._id);
+                          }}
+                          disabled={sendRequestMutation.isPending}
+                          style={{ opacity: sendRequestMutation.isPending ? 0.7 : 1, cursor: sendRequestMutation.isPending ? 'wait' : 'pointer' }}
                         >
-                          <UserPlus size={16} /> Add Friend
+                          {sendRequestMutation.isPending ? (
+                            <span>...</span>
+                          ) : (
+                            <UserPlus size={16} />
+                          )}
+                          {sendRequestMutation.isPending ? 'Sending...' : 'Add Friend'}
                         </button>
                       )}
                       {user.friendshipStatus === 'pending' && (
-                        <span className="status-badge pending">Request Sent</span>
+                        user.isRequester ? (
+                          <span className="status-badge pending">Request Sent</span>
+                        ) : (
+                          <button
+                            className="btn-accept"
+                            onClick={() => handleAcceptRequest(user.friendshipId)}
+                            disabled={acceptRequestMutation.isPending}
+                          >
+                            <Check size={16} /> Accept
+                          </button>
+                        )
                       )}
                       {user.friendshipStatus === 'accepted' && (
                         <span className="status-badge accepted">Friends</span>
                       )}
                     </div>
                   </div>
-                ))}
+                )})}
               </div>
             )}
           </div>

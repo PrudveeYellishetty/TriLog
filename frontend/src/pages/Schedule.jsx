@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Clock, Plus, Trash2, Edit2, Check, X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Clock, Plus, Trash2, Edit2, Check, X, ChevronLeft, ChevronRight, Users } from 'lucide-react'
 import api from '../lib/api'
 import './Schedule.css'
 
@@ -14,24 +14,48 @@ function Schedule() {
   const [editingTask, setEditingTask] = useState(null)
   const [newTask, setNewTask] = useState({
     taskName: '',
-    startTime: '',
-    endTime: '',
+    startHour: '',
+    startMinute: '',
     startPeriod: 'AM',
+    endHour: '',
+    endMinute: '',
     endPeriod: 'AM',
     priority: 'medium',
-    notes: ''
+    notes: '',
+    revisionId: null
   })
 
   const dateStr = selectedDate.toISOString().split('T')[0]
 
-  // Fetch schedule for selected date
-  const { data: schedule, isLoading } = useQuery({
-    queryKey: ['schedule', dateStr],
+  // Fetch schedule tasks for selected date
+  const { data: scheduleData, isLoading } = useQuery({
+    queryKey: ['tasks', 'schedule', dateStr],
     queryFn: async () => {
-      const response = await api.get(`/schedules/${dateStr}`)
-      return response.data.data
+      // Fetch all tasks for the date (schedule, revision, shared-goal)
+      const response = await api.get(`/tasks?date=${dateStr}`)
+      return response.data.data || { tasks: [], productiveHours: 0 }
     }
   })
+
+  // Create schedule object structure for compatibility
+  const scheduleTasks = scheduleData?.tasks || []
+  const schedule = {
+    tasks: scheduleTasks,
+    wakeTime: scheduleTasks[0]?.scheduleData?.wakeTime || '06:00',
+    bedTime: scheduleTasks[0]?.scheduleData?.bedTime || '22:00',
+    productiveHours: scheduleData?.productiveHours || 0
+  }
+
+  // Fetch pending revisions for the date
+  const { data: pendingRevisionsData } = useQuery({
+    queryKey: ['pending-revisions', dateStr],
+    queryFn: async () => {
+      const response = await api.get(`/tasks/revisions/pending?date=${dateStr}`)
+      return response.data
+    }
+  })
+
+  const pendingRevisions = pendingRevisionsData?.revisions || []
 
   // Update wake/bed times when schedule loads
   useEffect(() => {
@@ -41,29 +65,48 @@ function Schedule() {
     }
   }, [schedule])
 
-  // Save schedule mutation
+  // Save wake/bed times by updating all schedule tasks for the date
   const saveScheduleMutation = useMutation({
-    mutationFn: async (data) => {
-      const response = await api.post('/schedules', data)
-      return response.data.data
+    mutationFn: async ({ wakeTime, bedTime }) => {
+      // Update all schedule tasks with new wake/bed times
+      const updatePromises = (scheduleTasks || []).map(task => 
+        api.put(`/tasks/${task._id}`, {
+          ...task,
+          scheduleData: { ...task.scheduleData, wakeTime, bedTime }
+        })
+      )
+      await Promise.all(updatePromises)
+      return { wakeTime, bedTime }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['schedule', dateStr])
-      toast.success('Schedule updated!')
+      queryClient.invalidateQueries(['tasks', 'schedule', dateStr])
+      toast.success('Times updated!')
     },
     onError: () => {
-      toast.error('Failed to update schedule')
+      toast.error('Failed to update times')
     }
   })
 
   // Add task mutation
   const addTaskMutation = useMutation({
     mutationFn: async (task) => {
-      const response = await api.post(`/schedules/${dateStr}/tasks`, task)
+      const response = await api.post('/tasks', {
+        taskType: 'schedule',
+        date: dateStr,
+        name: task.taskName,
+        startTime: task.startTime,
+        endTime: task.endTime,
+        scheduleData: {
+          priority: task.priority,
+          notes: task.notes,
+          wakeTime,
+          bedTime
+        }
+      })
       return response.data.data
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['schedule', dateStr])
+      queryClient.invalidateQueries(['tasks', 'schedule', dateStr])
       toast.success('Task added!')
       setShowTaskModal(false)
       resetTaskForm()
@@ -76,11 +119,21 @@ function Schedule() {
   // Update task mutation
   const updateTaskMutation = useMutation({
     mutationFn: async ({ taskId, updates }) => {
-      const response = await api.put(`/schedules/${dateStr}/tasks/${taskId}`, updates)
+      const response = await api.put(`/tasks/${taskId}`, {
+        name: updates.taskName,
+        startTime: updates.startTime,
+        endTime: updates.endTime,
+        scheduleData: {
+          priority: updates.priority,
+          notes: updates.notes,
+          wakeTime,
+          bedTime
+        }
+      })
       return response.data.data
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['schedule', dateStr])
+      queryClient.invalidateQueries(['tasks', 'schedule', dateStr])
       toast.success('Task updated!')
       setEditingTask(null)
       setShowTaskModal(false)
@@ -93,11 +146,11 @@ function Schedule() {
   // Delete task mutation
   const deleteTaskMutation = useMutation({
     mutationFn: async (taskId) => {
-      const response = await api.delete(`/schedules/${dateStr}/tasks/${taskId}`)
+      const response = await api.delete(`/tasks/${taskId}`)
       return response.data.data
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['schedule', dateStr])
+      queryClient.invalidateQueries(['tasks', 'schedule', dateStr])
       toast.success('Task deleted!')
     },
     onError: () => {
@@ -108,13 +161,14 @@ function Schedule() {
   // Toggle task completion
   const toggleTaskMutation = useMutation({
     mutationFn: async (taskId) => {
-      console.log('Toggling task:', taskId, 'for date:', dateStr);
-      const response = await api.patch(`/schedules/${dateStr}/tasks/${taskId}/toggle`);
+      console.log('Toggling task:', taskId);
+      const response = await api.patch(`/tasks/${taskId}/toggle`);
       console.log('Toggle response:', response.data);
       return response.data.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['schedule', dateStr]);
+      queryClient.invalidateQueries(['tasks', 'schedule', dateStr]);
+      queryClient.invalidateQueries(['shared-goals']); // Invalidate in case it's a shared goal
       toast.success('Task updated!');
     },
     onError: (error) => {
@@ -124,31 +178,29 @@ function Schedule() {
   });
 
   const handleSaveTimes = () => {
-    saveScheduleMutation.mutate({
-      date: dateStr,
-      wakeTime,
-      bedTime,
-      tasks: schedule?.tasks || []
-    })
+    saveScheduleMutation.mutate({ wakeTime, bedTime })
   }
 
   const resetTaskForm = () => {
     setNewTask({
       taskName: '',
-      startTime: '',
-      endTime: '',
+      startHour: '',
+      startMinute: '',
       startPeriod: 'AM',
+      endHour: '',
+      endMinute: '',
       endPeriod: 'AM',
       priority: 'medium',
-      notes: ''
+      notes: '',
+      revisionId: null
     })
   }
 
   // Convert 12-hour to 24-hour format
-  const convertTo24Hour = (time12, period) => {
-    if (!time12) return ''
-    const [hours, minutes] = time12.split(':')
-    let hours24 = parseInt(hours)
+  const convertTo24Hour = (hour, minute, period) => {
+    if (!hour || !minute) return ''
+    let hours24 = parseInt(hour)
+    const mins = parseInt(minute)
     
     if (period === 'PM' && hours24 !== 12) {
       hours24 += 12
@@ -156,7 +208,46 @@ function Schedule() {
       hours24 = 0
     }
     
-    return `${hours24.toString().padStart(2, '0')}:${minutes}`
+    return `${hours24.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`
+  }
+
+  // Validate and format hour input (1-12)
+  const handleHourChange = (value, field) => {
+    const digits = value.replace(/\D/g, '').slice(0, 2)
+    const num = parseInt(digits) || 0
+    if (num >= 1 && num <= 12) {
+      setNewTask({ ...newTask, [field]: digits })
+    } else if (digits === '' || digits === '0') {
+      setNewTask({ ...newTask, [field]: '' })
+    }
+  }
+
+  // Validate and format minute input (0-59)
+  const handleMinuteChange = (value, field) => {
+    const digits = value.replace(/\D/g, '').slice(0, 2)
+    const num = parseInt(digits)
+    if (num >= 0 && num <= 59) {
+      setNewTask({ ...newTask, [field]: digits })
+    } else if (digits === '') {
+      setNewTask({ ...newTask, [field]: '' })
+    }
+  }
+
+  // Allocate time to revision
+  const allocateRevisionTime = async (revisionId, startTime, endTime) => {
+    try {
+      await api.post(`/tasks/${revisionId}/allocate-time`, {
+        startTime,
+        endTime
+      })
+      queryClient.invalidateQueries({ queryKey: ['pending-revisions', dateStr] })
+      queryClient.invalidateQueries(['tasks', 'schedule', dateStr])
+      toast.success('Revision time allocated successfully!')
+    } catch (error) {
+      console.error('Allocate revision error:', error)
+      const message = error.response?.data?.message || 'Failed to allocate revision time'
+      toast.error(message)
+    }
   }
 
   // Convert 24-hour to 12-hour format
@@ -179,14 +270,29 @@ function Schedule() {
   }
 
   const handleAddTask = () => {
-    if (!newTask.taskName || !newTask.startTime || !newTask.endTime) {
+    if (!newTask.taskName || !newTask.startHour || !newTask.startMinute || !newTask.endHour || !newTask.endMinute) {
       toast.error('Please fill in all required fields')
       return
     }
 
+    // Validate hour and minute ranges
+    const startHour = parseInt(newTask.startHour)
+    const startMin = parseInt(newTask.startMinute)
+    const endHour = parseInt(newTask.endHour)
+    const endMin = parseInt(newTask.endMinute)
+
+    if (startHour < 1 || startHour > 12 || endHour < 1 || endHour > 12) {
+      toast.error('Hour must be between 1 and 12')
+      return
+    }
+    if (startMin < 0 || startMin > 59 || endMin < 0 || endMin > 59) {
+      toast.error('Minutes must be between 0 and 59')
+      return
+    }
+
     // Convert times to 24-hour format before sending to backend
-    const startTime24 = convertTo24Hour(newTask.startTime, newTask.startPeriod)
-    const endTime24 = convertTo24Hour(newTask.endTime, newTask.endPeriod)
+    const startTime24 = convertTo24Hour(newTask.startHour, newTask.startMinute, newTask.startPeriod)
+    const endTime24 = convertTo24Hour(newTask.endHour, newTask.endMinute, newTask.endPeriod)
 
     const taskData = {
       taskName: newTask.taskName,
@@ -194,6 +300,11 @@ function Schedule() {
       endTime: endTime24,
       priority: newTask.priority,
       notes: newTask.notes
+    }
+
+    // If this task is for a revision, allocate time to it
+    if (newTask.revisionId) {
+      allocateRevisionTime(newTask.revisionId, startTime24, endTime24)
     }
 
     if (editingTask) {
@@ -210,14 +321,22 @@ function Schedule() {
     setEditingTask(task)
     const startConverted = convertTo12Hour(task.startTime)
     const endConverted = convertTo12Hour(task.endTime)
+    
+    // Split time into hour and minute
+    const [startHour, startMinute] = startConverted.time.split(':')
+    const [endHour, endMinute] = endConverted.time.split(':')
+    
     setNewTask({
-      taskName: task.taskName,
-      startTime: startConverted.time,
-      endTime: endConverted.time,
+      taskName: task.name,
+      startHour,
+      startMinute,
       startPeriod: startConverted.period,
+      endHour,
+      endMinute,
       endPeriod: endConverted.period,
-      priority: task.priority,
-      notes: task.notes || ''
+      priority: task.scheduleData?.priority || 'medium',
+      notes: task.scheduleData?.notes || '',
+      revisionId: null
     })
     setShowTaskModal(true)
   }
@@ -341,6 +460,59 @@ function Schedule() {
             Productive Hours: <strong>{schedule.productiveHours.toFixed(1)}h</strong>
           </div>
         )}
+
+        {/* Pending Revisions */}
+        {pendingRevisions.length > 0 && (
+          <div className="pending-revisions-section">
+            <h3 className="section-title">
+              📝 Pending Revisions ({pendingRevisions.length})
+            </h3>
+            <p className="section-subtitle">These revision tasks need time allocation in your schedule</p>
+            <div className="pending-revisions-list">
+              {pendingRevisions.map((revision) => {
+                const originalText = revision.revisionData?.originalText || revision.name || 'Revision task'
+                const revisionType = revision.revisionData?.revisionType || 1
+                const isScheduled = revision.startTime && revision.endTime
+                
+                return (
+                <div key={revision._id} className={`pending-revision-card ${isScheduled ? 'scheduled' : ''}`}>
+                  <div className="revision-info">
+                    <div className="revision-badge">Day {revisionType}</div>
+                    <div className="revision-text">{originalText}</div>
+                    {isScheduled && (
+                      <div className="allocated-time">
+                        ⏰ {revision.startTime} - {revision.endTime}
+                      </div>
+                    )}
+                  </div>
+                  {!isScheduled && (
+                    <button 
+                      className="allocate-btn"
+                      onClick={() => {
+                        // Add revision as a task
+                        setNewTask({
+                          taskName: `Revision: ${originalText.substring(0, 50)}${originalText.length > 50 ? '...' : ''}`,
+                          startHour: '',
+                          startMinute: '',
+                          startPeriod: 'AM',
+                          endHour: '',
+                          endMinute: '',
+                          endPeriod: 'AM',
+                          priority: 'high',
+                          notes: `Day ${revisionType} revision`,
+                          revisionId: revision._id
+                        })
+                        setShowTaskModal(true)
+                      }}
+                    >
+                      Allocate Time
+                    </button>
+                  )}
+                </div>
+              )})}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="timeline-container">
@@ -365,6 +537,9 @@ function Schedule() {
             <div className="tasks-overlay">
               {schedule?.tasks?.map((task) => {
                 const { top, height } = getTaskPosition(task)
+                const isSharedGoal = task.taskType === 'shared-goal'
+                const priority = task.scheduleData?.priority || 'medium'
+                const notes = task.scheduleData?.notes || task.revisionData?.notes || task.sharedGoalData?.notes
                 return (
                   <div
                     key={task._id}
@@ -372,7 +547,7 @@ function Schedule() {
                     style={{
                       top: `${top}px`,
                       height: `${height}px`,
-                      backgroundColor: getPriorityColor(task.priority),
+                      backgroundColor: getPriorityColor(priority),
                       opacity: task.completed ? 0.8 : 1
                     }}
                   >
@@ -392,16 +567,23 @@ function Schedule() {
                         <span className="task-time">
                           {task.startTime} - {task.endTime}
                         </span>
+                        {isSharedGoal && (
+                          <span className="shared-goal-badge" title="Shared Goal">
+                            <Users size={14} /> Shared
+                          </span>
+                        )}
                         <div className="task-actions">
-                          <button
-                            onClick={() => handleEditTask(task)}
-                            className="icon-btn"
-                          >
-                            <Edit2 size={14} />
-                          </button>
+                          {!isSharedGoal && (
+                            <button
+                              onClick={() => handleEditTask(task)}
+                              className="icon-btn"
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                          )}
                           <button
                             onClick={() => {
-                              if (window.confirm('Delete this task?')) {
+                              if (window.confirm(isSharedGoal ? 'Remove this shared goal from schedule?' : 'Delete this task?')) {
                                 deleteTaskMutation.mutate(task._id)
                               }
                             }}
@@ -411,8 +593,8 @@ function Schedule() {
                           </button>
                         </div>
                       </div>
-                      <div className="task-name">{task.taskName}</div>
-                      {task.notes && <div className="task-notes">{task.notes}</div>}
+                      <div className="task-name">{task.name}</div>
+                      {notes && <div className="task-notes">{notes}</div>}
                       <div className="task-duration">{(task.duration / 60).toFixed(1)}h</div>
                     </div>
                   </div>
@@ -456,10 +638,21 @@ function Schedule() {
                   <label>Start Time *</label>
                   <div className="time-input-group">
                     <input
-                      type="time"
-                      value={newTask.startTime}
-                      onChange={(e) => setNewTask({ ...newTask, startTime: e.target.value })}
-                      placeholder="HH:mm"
+                      type="text"
+                      value={newTask.startHour}
+                      onChange={(e) => handleHourChange(e.target.value, 'startHour')}
+                      placeholder="HH"
+                      maxLength="2"
+                      className="hour-input"
+                    />
+                    <span className="time-separator">:</span>
+                    <input
+                      type="text"
+                      value={newTask.startMinute}
+                      onChange={(e) => handleMinuteChange(e.target.value, 'startMinute')}
+                      placeholder="MM"
+                      maxLength="2"
+                      className="minute-input"
                     />
                     <select
                       value={newTask.startPeriod}
@@ -475,10 +668,21 @@ function Schedule() {
                   <label>End Time *</label>
                   <div className="time-input-group">
                     <input
-                      type="time"
-                      value={newTask.endTime}
-                      onChange={(e) => setNewTask({ ...newTask, endTime: e.target.value })}
-                      placeholder="HH:mm"
+                      type="text"
+                      value={newTask.endHour}
+                      onChange={(e) => handleHourChange(e.target.value, 'endHour')}
+                      placeholder="HH"
+                      maxLength="2"
+                      className="hour-input"
+                    />
+                    <span className="time-separator">:</span>
+                    <input
+                      type="text"
+                      value={newTask.endMinute}
+                      onChange={(e) => handleMinuteChange(e.target.value, 'endMinute')}
+                      placeholder="MM"
+                      maxLength="2"
+                      className="minute-input"
                     />
                     <select
                       value={newTask.endPeriod}

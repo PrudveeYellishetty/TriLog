@@ -1,13 +1,13 @@
-import RevisionSchedule from '../models/RevisionSchedule.model.js';
+import Task from '../models/Task.model.js';
 
 /**
  * Schedule 1-3-7 day revisions for entry items
  * @param {Object} entry - Daily entry document
- * @param {Array} items - Optional specific items to schedule (defaults to all reviseLater)
+ * @param {Array} items - Optional specific items to schedule (defaults to all thingsToRevise)
  * @returns {Array} Array of created schedule IDs
  */
 export const scheduleRevisions = async (entry, items = null) => {
-  const reviseItems = items || entry.reviseLater;
+  const reviseItems = items || entry.thingsToRevise;
   
   if (!reviseItems || reviseItems.length === 0) {
     return [];
@@ -16,7 +16,7 @@ export const scheduleRevisions = async (entry, items = null) => {
   const scheduleIds = [];
   const entryDate = new Date(entry.date + 'T00:00:00Z');
   
-  // Revision intervals in days
+  // Revision intervals in days: 1, 3, 7
   const intervals = [1, 3, 7];
 
   for (const item of reviseItems) {
@@ -30,25 +30,36 @@ export const scheduleRevisions = async (entry, items = null) => {
 
         const idempotencyKey = `${entry._id}_${item.id}_${interval}`;
 
-        // Check if schedule already exists
-        const existing = await RevisionSchedule.findOne({ idempotencyKey });
+        // Check if revision task already exists
+        const existing = await Task.findOne({
+          taskType: 'revision',
+          'revisionData.entryId': entry._id,
+          'revisionData.revisionItemId': item.id,
+          'revisionData.revisionType': interval
+        });
+        
         if (existing) {
           scheduleIds.push(existing._id);
           continue;
         }
 
-        const schedule = await RevisionSchedule.create({
+        const revisionTask = await Task.create({
           userId: entry.userId,
-          entryId: entry._id,
-          revisionItemId: item.id,
-          originalText: item.text,
-          revisionType: interval,
-          scheduledAt,
-          status: 'pending',
-          idempotencyKey
+          taskType: 'revision',
+          date: scheduledAt,
+          name: `Revision: ${item.text.substring(0, 50)}${item.text.length > 50 ? '...' : ''}`,
+          isScheduled: false,
+          revisionData: {
+            entryId: entry._id,
+            revisionItemId: item.id,
+            originalText: item.text,
+            revisionType: interval,
+            scheduledAt,
+            status: 'pending'
+          }
         });
 
-        scheduleIds.push(schedule._id);
+        scheduleIds.push(revisionTask._id);
       } catch (error) {
         console.error(`Failed to schedule revision for item ${item.id}, interval ${interval}:`, error);
         // Continue with other schedules even if one fails
@@ -63,16 +74,17 @@ export const scheduleRevisions = async (entry, items = null) => {
  * Get due revisions for a user
  * @param {String} userId - User ID
  * @param {Date} beforeDate - Get revisions due before this date
- * @returns {Array} Array of revision schedules
+ * @returns {Array} Array of revision tasks
  */
 export const getDueRevisions = async (userId, beforeDate = new Date()) => {
-  return await RevisionSchedule.find({
+  return await Task.find({
     userId,
-    status: 'pending',
-    scheduledAt: { $lte: beforeDate }
+    taskType: 'revision',
+    'revisionData.status': 'pending',
+    'revisionData.scheduledAt': { $lte: beforeDate }
   })
-    .sort({ scheduledAt: 1 })
-    .populate('entryId', 'date completed learned');
+    .sort({ 'revisionData.scheduledAt': 1 })
+    .populate('revisionData.entryId', 'date whatDidYouDo');
 };
 
 /**

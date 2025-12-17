@@ -1,230 +1,211 @@
-# TriLog — 3-Point Daily Tracker
+# TriLog - 3-Point Daily Tracker
 
-A minimalist habit-focused productivity application that combines daily three-item reflection with spaced repetition.
+A full-stack MERN application for daily reflection, spaced repetition learning, and goal tracking with friends.
 
-## Project Overview
+## Features
 
-TriLog helps users build a daily reflection habit with:
-- **3-Point Daily Entry**: Complete, Learn, Revise Later
-- **Daily Question Coach**: One micro-question per day
-- **1-3-7 Spaced Revision**: Automatic reminder scheduling
-
-## Architecture
-
-- **Frontend**: React + Vite, Glassmorphism UI, Light/Dark theme
-- **Backend**: Node.js + Express, ESM modules
-- **Database**: MongoDB with Mongoose
-- **State Management**: React Query + Zustand
-- **Authentication**: JWT tokens with refresh rotation
-- **Email**: SMTP integration (Gmail compatible)
-- **Styling**: CSS3 variables, responsive design
+- **Daily 3-Point Entries**: Track what you completed, learned, and want to revise
+- **Spaced Repetition**: Automatic revision scheduling at 1, 3, and 7 days
+- **Daily Questions**: Answer rotating questions from different categories
+- **Schedule Management**: Plan your day with time-blocked tasks
+- **Friend System**: Connect with friends, share goals, and track streaks
+- **Shared Goals**: Collaborate on goals and build accountability streaks
+- **Calendar View**: Visual activity history with streak tracking
+- **Progress Analytics**: Track productive hours, revisions, and achievements
 
 ## Quick Start
 
 ### Prerequisites
-
-- Node.js 18+ and npm
+- Node.js (v16+)
 - MongoDB (local or Atlas)
-- Git
 
 ### Installation
 
-1. **Clone or navigate to the project**
+**Windows:**
 ```bash
-cd TriLog
+install.bat
 ```
 
-2. **Setup Backend**
+**Mac/Linux:**
 ```bash
-cd backend
-npm install
-# Edit .env with your MongoDB URI and secrets
-npm run seed  # Seed question templates
-npm run dev   # Start backend on port 5001
+chmod +x install.sh
+./install.sh
 ```
 
-3. **Setup Frontend** (in new terminal)
-```bash
-cd frontend
-npm install
-# Edit .env if needed
-npm run dev   # Start frontend on port 3000
+### Configuration
+
+Edit `backend/.env` with your MongoDB connection:
+```env
+MONGO_URI=mongodb://localhost:27017/trilog
+JWT_SECRET=your-secret-key
 ```
 
-4. **Access the app**
-- Open http://localhost:3000
-- Create an account and start tracking!
+### Running the Application
 
-## Features
+**Windows:**
+```bash
+start.bat
+```
 
-### Current (v1.0)
-✅ User authentication (signup/login)
-✅ Daily 3-point entry form (Completed, Learned, Revise Later)
-✅ Daily question system with categories
-✅ 1-3-7 day revision scheduling
-✅ Calendar view with entry tracking
-✅ Revision dashboard with status tracking
-✅ User settings and preferences
-✅ Email notifications for due revisions
-✅ Light/Dark theme support
-✅ Glassmorphism UI design
+**Mac/Linux:**
+```bash
+chmod +x start.sh
+./start.sh
+```
 
-### Removed Features
-❌ AI/Summaries (GPT-4 integration)
-❌ RAG embeddings
-❌ Weekly/Monthly summaries
-❌ OpenAI API dependencies
+The application will run on:
+- Backend: http://localhost:5000
+- Frontend: http://localhost:3000
 
-### Coming Soon
-🔜 Push notifications for revisions
-🔜 Growth profile analysis
-🔜 Streak tracking and gamification
-🔜 Data export (PDF/JSON)
-🔜 Offline-first sync
-🔜 Mobile apps (React Native)
+## Architecture
+
+### Backend (Node.js + Express)
+- **Unified Task System**: Single Task collection handles schedules, revisions, and shared goals
+- **Models**: User, DailyEntry, Task, SharedGoal, Friendship
+- **Authentication**: JWT-based auth with secure password hashing
+- **API Routes**: RESTful endpoints for all operations
+
+### Frontend (React + Vite)
+- **State Management**: Zustand for auth state
+- **Data Fetching**: React Query for server state
+- **Styling**: Custom CSS with responsive design
+- **Routing**: React Router for navigation
+
+### Database (MongoDB)
+- **4 Core Collections**: 
+  - `users` - User accounts and preferences
+  - `dailyentries` - Daily journal entries
+  - `tasks` - Unified tasks (schedule/revision/shared-goal)
+  - `friendships` - Friend connections and streaks
+  - `sharedgoals` - Goal metadata
 
 ## Project Structure
 
 ```
 TriLog/
-├── backend/                 # Node.js API (ESM)
-│   ├── config/             # Database config
-│   ├── controllers/        # Route handlers
-│   ├── middleware/         # Auth, error handling
-│   ├── models/             # Mongoose schemas
-│   ├── routes/             # API endpoints
-│   ├── scheduler/          # Notification scheduler
-│   ├── services/           # Business logic
-│   ├── utils/              # Shared utilities
-│   │   ├── errorResponse.js    # Standardized error responses
-│   │   ├── tokenUtils.js       # JWT generation helpers
-│   │   └── validationHandler.js # Validation error handling
-│   ├── scripts/            # Seed & test scripts
-│   └── server.js           # Entry point
-├── frontend/               # React SPA (Vite)
+├── backend/
+│   ├── config/          # Database configuration
+│   ├── controllers/     # Request handlers
+│   ├── middleware/      # Auth, validation, rate limiting
+│   ├── models/          # Mongoose schemas
+│   ├── routes/          # API endpoints
+│   ├── services/        # Business logic
+│   ├── scheduler/       # Cron jobs for notifications
+│   └── server.js        # Express app
+│
+├── frontend/
 │   ├── src/
-│   │   ├── components/     # Reusable UI components
-│   │   ├── pages/          # Page views (Dashboard, Calendar, etc.)
-│   │   ├── store/          # Zustand state management
-│   │   ├── lib/            # API client & utilities
-│   │   ├── App.jsx         # Main app router
-│   │   ├── main.jsx        # Entry point
-│   │   └── index.css       # Shared styles + utilities
-│   ├── index.html
-│   └── vite.config.js
-└── README.md
+│   │   ├── components/  # Reusable UI components
+│   │   ├── pages/       # Route pages
+│   │   ├── store/       # State management
+│   │   ├── lib/         # API client
+│   │   └── App.jsx      # Main app component
+│   └── public/          # Static assets
+│
+├── install.sh/bat       # Setup scripts
+├── start.sh/bat         # Development server scripts
+└── README.md            # This file
 ```
 
 ## API Endpoints
 
 ### Authentication
-- `POST /api/auth/signup` - Register
-- `POST /api/auth/login` - Login
-- `POST /api/auth/refresh` - Refresh token
+- `POST /api/auth/register` - Register new user
+- `POST /api/auth/login` - Login user
+- `GET /api/auth/verify-email` - Email verification
 
 ### Entries
-- `GET /api/entries` - List entries
-- `POST /api/entries` - Create entry
-- `GET /api/entries/:id` - Get entry
+- `GET /api/entries` - Get user entries
+- `POST /api/entries` - Create new entry
 - `PUT /api/entries/:id` - Update entry
 - `DELETE /api/entries/:id` - Delete entry
 
-### Questions
-- `GET /api/questions/today` - Today's question
-- `POST /api/questions/:id/answer` - Submit answer
+### Tasks (Unified)
+- `GET /api/tasks?date=YYYY-MM-DD&type=schedule|revision|shared-goal` - Get tasks
+- `POST /api/tasks` - Create task
+- `PUT /api/tasks/:id` - Update task
+- `PATCH /api/tasks/:id/toggle` - Toggle completion
+- `DELETE /api/tasks/:id` - Delete task
+- `GET /api/tasks/revisions/pending` - Get pending revisions
+- `POST /api/tasks/:id/allocate-time` - Schedule revision time
+- `POST /api/tasks/:id/complete-revision` - Complete revision
 
-### Revisions
-- `GET /api/revisions` - List revisions
-- `POST /api/revisions/:id/complete` - Complete revision
+### Friends
+- `POST /api/friends/request/:userId` - Send friend request
+- `POST /api/friends/accept/:friendshipId` - Accept request
+- `GET /api/friends` - Get friends list
+- `GET /api/friends/leaderboard` - Get friend rankings
 
-### Settings
-- `GET /api/user/settings` - Get settings
-- `PUT /api/user/settings` - Update settings
+### Shared Goals
+- `GET /api/shared-goals` - Get shared goals
+- `POST /api/shared-goals` - Create shared goal
+- `POST /api/shared-goals/:id/schedule` - Schedule goal
+- `PATCH /api/shared-goals/schedule/:id/complete` - Complete goal
 
-## Environment Variables
+## Key Features Explained
 
-### Backend (.env)
+### Unified Task System
+All task types (schedule, revision, shared-goal) use a single Task collection with polymorphic schema:
+- **Schedule tasks**: Daily time-blocked activities
+- **Revision tasks**: Spaced repetition items from entries
+- **Shared goal tasks**: Collaborative goal work with friends
+
+Benefits:
+- Single timeline view across all task types
+- Automatic time conflict detection
+- Simplified cascade deletes
+- Better query performance
+
+### Spaced Repetition
+When you mark items for revision, they're automatically scheduled:
+- **Day 1**: First review (24 hours later)
+- **Day 3**: Second review (72 hours later)  
+- **Day 7**: Final review (168 hours later)
+
+### Friend Streaks
+Complete shared goals on the same day as your friends to build accountability streaks!
+
+## Development
+
+### Environment Variables
+```env
+# Database
+MONGO_URI=mongodb://localhost:27017/trilog
+
+# Authentication
+JWT_SECRET=your-jwt-secret
+JWT_EXPIRE=7d
+
+# Email (optional)
+EMAIL_ENABLED=false
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USER=your-email@gmail.com
+EMAIL_PASS=your-app-password
+
+# Server
+PORT=5000
+NODE_ENV=development
 ```
-PORT=5001
-MONGODB_URI=mongodb://localhost:27017/trilog
-JWT_SECRET=your-secret-key
-JWT_REFRESH_SECRET=your-refresh-secret
-CLIENT_URL=http://localhost:3000
+
+### Database Seeding
+```bash
+cd backend
+npm run seed
 ```
-
-### Frontend (.env)
-```
-VITE_API_URL=http://localhost:5001/api
-```
-
-## Development Workflow
-
-1. Make sure MongoDB is running
-2. Start backend: `cd backend && npm run dev`
-3. Start frontend: `cd frontend && npm run dev`
-4. Open http://localhost:3000
-5. Create account and test features
-
-## Tech Stack Details
-
-### Frontend
-- React 18
-- Vite (build tool)
-- React Router (routing)
-- React Query (server state)
-- Zustand (client state)
-- Axios (HTTP)
-- date-fns (dates)
-- Lucide React (icons)
-
-### Backend
-- Express (API framework)
-- Mongoose (MongoDB ODM)
-- JWT (authentication)
-- bcryptjs (password hashing)
-- express-validator (validation)
-
-## Database Schema
-
-### Users
-- Email, password, name, timezone
-- Preferences (notifications, DND, categories)
-
-### DailyEntries
-- User ID, date, completed, learned, reviseLater[]
-- Question/answer links
-
-### DailyQuestions
-- User ID, question text, category, scheduled date
-
-### DailyAnswers
-- User ID, question ID, answer text, metadata
-
-### RevisionSchedules
-- User ID, entry ID, revision type (1/3/7)
-- Scheduled date, status, completion info
-
-### QuestionTemplates
-- Question text, category, difficulty, tags
 
 ## Contributing
 
-This is a learning/portfolio project. Feel free to fork and customize!
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
 
 ## License
 
-MIT
+This project is licensed under the MIT License.
 
-## Roadmap
+## Support
 
-See the full process flow document for detailed architecture and future enhancements including:
-- Growth profile analysis
-- Advanced spaced repetition algorithms
-- Mobile applications
-- Team/coach features
-- Export and analytics
-
----
-
-**Version**: 1.0.0
-**Last Updated**: December 12, 2025
+For issues or questions, please open an issue on GitHub.
