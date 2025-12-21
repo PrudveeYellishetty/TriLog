@@ -225,6 +225,34 @@ export const updateTask = async (req, res, next) => {
     Object.assign(task, updates);
     await task.save();
 
+    // If this is a schedule task with linked shared-goal task, sync the update
+    if (task.taskType === TASK_TYPES.SCHEDULE && 
+        task.sharedGoalData?.sharedGoalScheduleId) {
+      const linkedSharedGoalTask = await Task.findOne({
+        _id: task.sharedGoalData.sharedGoalScheduleId,
+        userId: req.user._id,
+        taskType: TASK_TYPES.SHARED_GOAL
+      });
+
+      if (linkedSharedGoalTask) {
+        // Sync time updates
+        if (startTime) linkedSharedGoalTask.startTime = startTime;
+        if (endTime) linkedSharedGoalTask.endTime = endTime;
+        if (startTime && endTime) linkedSharedGoalTask.isScheduled = true;
+        
+        // Sync name if updated
+        if (updates.name) linkedSharedGoalTask.name = updates.name;
+        
+        // Sync completion status if updated
+        if (updates.completed !== undefined) {
+          linkedSharedGoalTask.completed = updates.completed;
+          linkedSharedGoalTask.completedAt = updates.completed ? new Date() : null;
+        }
+
+        await linkedSharedGoalTask.save();
+      }
+    }
+
     res.json({
       success: true,
       data: task
@@ -385,6 +413,22 @@ export const toggleTaskCompletion = async (req, res, next) => {
 
     await task.save();
 
+    // If this is a schedule task with linked shared-goal task, sync the completion
+    if (task.taskType === TASK_TYPES.SCHEDULE && 
+        task.sharedGoalData?.sharedGoalScheduleId) {
+      const linkedSharedGoalTask = await Task.findOne({
+        _id: task.sharedGoalData.sharedGoalScheduleId,
+        userId: req.user._id,
+        taskType: TASK_TYPES.SHARED_GOAL
+      });
+
+      if (linkedSharedGoalTask) {
+        linkedSharedGoalTask.completed = task.completed;
+        linkedSharedGoalTask.completedAt = task.completedAt;
+        await linkedSharedGoalTask.save();
+      }
+    }
+
     res.json({
       success: true,
       data: task
@@ -408,6 +452,16 @@ export const deleteTask = async (req, res, next) => {
       return res.status(404).json({
         success: false,
         message: 'Task not found'
+      });
+    }
+
+    // If this is a schedule task with linked shared-goal task, also delete the linked task
+    if (task.taskType === TASK_TYPES.SCHEDULE && 
+        task.sharedGoalData?.sharedGoalScheduleId) {
+      await Task.findOneAndDelete({
+        _id: task.sharedGoalData.sharedGoalScheduleId,
+        userId: req.user._id,
+        taskType: TASK_TYPES.SHARED_GOAL
       });
     }
 
