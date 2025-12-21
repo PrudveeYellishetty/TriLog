@@ -1,17 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useAuthStore } from '../store/authStore';
 import './VerifyEmail.css';
 
 const VerifyEmail = () => {
   const { token } = useParams();
   const navigate = useNavigate();
+  const { user, updateUser } = useAuthStore();
   const [status, setStatus] = useState('verifying'); // 'verifying', 'success', 'error'
   const [message, setMessage] = useState('');
+  const verifyAttempted = useRef(false);
 
   useEffect(() => {
+    // Prevent double verification call in strict mode
+    if (verifyAttempted.current) return;
+    verifyAttempted.current = true;
+
     const verifyEmail = async () => {
       try {
-        const response = await fetch(`http://localhost:5001/api/auth/verify-email/${token}`, {
+        // Use the Vite dev proxy (/api -> http://localhost:5000) or the production relative path
+        const response = await fetch(`/api/auth/verify-email/${token}`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
@@ -21,6 +29,11 @@ const VerifyEmail = () => {
         const data = await response.json();
 
         if (response.ok) {
+          // Update user in auth store
+          if (user) {
+            updateUser({ isEmailVerified: true });
+          }
+
           setStatus('success');
           setMessage('Your email has been verified successfully!');
           
@@ -45,7 +58,7 @@ const VerifyEmail = () => {
       setStatus('error');
       setMessage('Invalid verification link.');
     }
-  }, [token, navigate]);
+  }, [token, navigate, user, updateUser]);
 
   return (
     <div className="verify-email-page">
