@@ -156,7 +156,7 @@ function Dashboard() {
       {/* Key Metrics */}
       <div className="metrics-grid">
         <div className="metric-card card glass-card">
-          <div className="metric-icon" style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' }}>
+          <div className="metric-icon" style={{ background: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)' }}>
             <Flame size={24} />
           </div>
           <div className="metric-content">
@@ -167,7 +167,7 @@ function Dashboard() {
         </div>
 
         <div className="metric-card card glass-card">
-          <div className="metric-icon" style={{ background: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)' }}>
+          <div className="metric-icon" style={{ background: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)' }}>
             <Calendar size={24} />
           </div>
           <div className="metric-content">

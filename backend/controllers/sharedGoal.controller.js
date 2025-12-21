@@ -91,15 +91,25 @@ export const getSharedGoals = async (req, res, next) => {
       .populate('participants.userId', 'name email')
       .sort({ createdAt: -1 });
 
-    // Decorate with userHasScheduled so frontend can hide the button even if scheduled on a different day
+    // Decorate with schedule details so frontend can show status/reschedule
     const goalsWithScheduleFlag = await Promise.all(sharedGoals.map(async (goal) => {
-      const userHasScheduled = await Task.exists({
+      const task = await Task.findOne({
         userId: req.user.id,
         taskType: TASK_TYPES.SHARED_GOAL,
         'sharedGoalData.goalId': goal._id
-      });
+      }).sort({ date: -1 }); // Get latest
+
       const obj = goal.toObject();
-      obj.userHasScheduled = !!userHasScheduled;
+      if (task) {
+        obj.userHasScheduled = true;
+        obj.scheduleDetails = {
+          taskId: task._id,
+          date: task.date,
+          completed: task.completed
+        };
+      } else {
+        obj.userHasScheduled = false;
+      }
       return obj;
     }));
 
@@ -316,6 +326,7 @@ export const scheduleSharedGoal = async (req, res, next) => {
         userId: req.user.id,
         date: { $gte: startOfDay, $lt: endOfDay },
         startTime: { $ne: null },
+        completed: false,
         $or: [
           { startTime: { $lt: scheduledEndTime }, endTime: { $gt: scheduledStartTime } }
         ]

@@ -188,18 +188,24 @@ export const updateTask = async (req, res, next) => {
       });
     }
 
-    const { startTime, endTime, ...updates } = req.body;
+    const { startTime, endTime, date, ...updates } = req.body;
 
-    // Check for time conflicts if time is being updated
-    if (startTime && endTime) {
+    // Determine the date to check for conflicts (new date or existing task date)
+    const targetDate = date ? new Date(date + 'T00:00:00Z') : task.date;
+
+    // Check for time conflicts if time is being updated or date is changed
+    if ((startTime && endTime) || (date && task.startTime && task.endTime)) {
+      const checkStartTime = startTime || task.startTime;
+      const checkEndTime = endTime || task.endTime;
+
       const conflicts = await Task.find({
         _id: { $ne: task._id },
         userId: req.user._id,
-        date: task.date,
+        date: targetDate,
         isScheduled: true,
         completed: false,
         $or: [
-          { startTime: { $lt: endTime }, endTime: { $gt: startTime } }
+          { startTime: { $lt: checkEndTime }, endTime: { $gt: checkStartTime } }
         ]
       });
 
@@ -210,11 +216,12 @@ export const updateTask = async (req, res, next) => {
         });
       }
 
-      task.startTime = startTime;
-      task.endTime = endTime;
+      if (startTime) task.startTime = startTime;
+      if (endTime) task.endTime = endTime;
       task.isScheduled = true;
     }
 
+    if (date) task.date = targetDate;
     Object.assign(task, updates);
     await task.save();
 
@@ -341,21 +348,37 @@ export const toggleTaskCompletion = async (req, res, next) => {
           // If every accepted participant has completed at least one shared-goal task, mark goal completed
           const acceptedIds = sharedGoal.participants
             .filter(p => p.status === 'accepted')
-            .map(p => p.userId.toString());
+            .map(p => (p.userId._id || p.userId).toString()); // Handle both populated and unpopulated
 
-          const completedUserIds = await Task.distinct('userId', {
+          // Use find() instead of distinct() for more reliable results with ObjectIds
+          // Ensure we match the goalId correctly, handling both String and ObjectId
+          const completedTasks = await Task.find({
             taskType: TASK_TYPES.SHARED_GOAL,
             'sharedGoalData.goalId': sharedGoal._id,
-            completed: true,
-            userId: { $in: acceptedIds }
-          });
+            completed: true
+          }).select('userId');
 
-          const allDone = acceptedIds.every(id => completedUserIds.map(String).includes(id));
+          // Filter completed tasks to only include those from accepted participants
+          // This avoids issues if a user was removed but their task remains
+          const completedUserIds = [...new Set(
+            completedTasks
+              .map(t => t.userId.toString())
+              .filter(id => acceptedIds.includes(id))
+          )];
+          
+          // Check if the number of unique completed participants matches the number of accepted participants
+          const allDone = acceptedIds.length > 0 && acceptedIds.length === completedUserIds.length;
+          
           if (allDone) {
             sharedGoal.status = 'completed';
+            await sharedGoal.save();
           }
-
-          await sharedGoal.save();
+        } else {
+          // If un-completing a task, revert goal status to active if it was completed
+          if (sharedGoal.status === 'completed') {
+            sharedGoal.status = 'active';
+            await sharedGoal.save();
+          }
         }
       }
     }
@@ -393,6 +416,33 @@ export const deleteTask = async (req, res, next) => {
     res.json({
       success: true,
       message: 'Task deleted successfully'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get missed tasks (past due and incomplete)
+// @route   GET /api/tasks/missed
+// @access  Private
+export const getMissedTasks = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const missedTasks = await Task.find({
+      userId,
+      taskType: TASK_TYPES.SCHEDULE,
+      completed: false,
+      date: { $lt: today },
+      isScheduled: true
+    }).sort({ date: 1, startTime: 1 });
+
+    res.json({
+      success: true,
+      count: missedTasks.length,
+      data: missedTasks
     });
   } catch (error) {
     next(error);

@@ -25,8 +25,12 @@
 .header-top h1 {
   font-size: 2rem;
   font-weight: 700;
-  color: var(--color-text);
   margin: 0;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  color: transparent;
 }
 
 /* Date Navigation */

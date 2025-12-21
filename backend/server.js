@@ -13,6 +13,7 @@ import userRoutes from './routes/user.routes.js';
 import friendRoutes from './routes/friend.routes.js';
 import sharedGoalRoutes from './routes/sharedGoal.routes.js';
 import { startNotificationScheduler } from './scheduler/notificationScheduler.js';
+import { startCleanupScheduler } from './scheduler/cleanupScheduler.js';
 
 dotenv.config();
 
@@ -118,6 +119,7 @@ const startServer = async () => {
   try {
     await connectDB();
     startNotificationScheduler();
+    startCleanupScheduler();
     app.listen(PORT, () => {
       console.log(`✅ Server running on port ${PORT}`);
       console.log(`✅ Environment: ${process.env.NODE_ENV}`);

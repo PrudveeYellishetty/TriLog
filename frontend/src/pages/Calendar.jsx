@@ -89,15 +89,14 @@ function Calendar() {
     }
   })
 
-  // Calculate streak based on Shared Goals (as requested)
-  // "friends can also add tasks that are shared and upon both completing the task they will get a streak"
+  // Calculate streak based on completed Shared Goals ONLY
   const streakDays = new Set()
-  const sortedSharedGoals = allTasks
-    .filter(t => t.taskType === 'shared-goal' && t.completed)
+  const sortedCompletedTasks = allTasks
+    .filter(t => t.completed && t.taskType === 'shared-goal')
     .sort((a, b) => new Date(b.date) - new Date(a.date))
 
-  sortedSharedGoals.forEach(goal => {
-      streakDays.add(format(new Date(goal.date), 'yyyy-MM-dd'))
+  sortedCompletedTasks.forEach(task => {
+      streakDays.add(format(new Date(task.date), 'yyyy-MM-dd'))
   })
 
   let currentStreak = 0
@@ -151,8 +150,9 @@ function Calendar() {
   const firstDayOfWeek = monthStart.getDay()
   const emptyDays = Array(firstDayOfWeek).fill(null)
 
-  // Calculate active days (days with ANY activity)
-  const activeDaysCount = Object.keys(tasksByDate).length + Object.keys(entriesByDate).length
+  // Calculate active days (unique days with entries ONLY)
+  const activeDaysSet = new Set(Object.keys(entriesByDate))
+  const activeDaysCount = activeDaysSet.size
 
   // Get selected day details
   const selectedEntry = selectedDate ? entriesByDate[selectedDate] : null

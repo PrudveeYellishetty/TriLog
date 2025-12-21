@@ -28,6 +28,13 @@ const sharedGoalSchema = new mongoose.Schema({
     max: [24, 'Cannot exceed 24 hours'],
     default: 1
   },
+  targetHours: {
+    type: Number
+  },
+  currentHours: {
+    type: Number,
+    default: 0
+  },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

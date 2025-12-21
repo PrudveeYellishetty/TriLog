@@ -2,6 +2,8 @@ import cron from 'node-cron';
 import Task from '../models/Task.model.js';
 import User from '../models/User.model.js';
 import { getEmailConfigStatus, sendRevisionEmailNotification } from '../services/notification.service.js';
+import { sendDailyTaskSummary } from '../services/email.service.js';
+import { TASK_TYPES } from '../utils/constants.js';
 
 const parseHHMM = (value, fallback) => {
   const input = (value || fallback || '').trim();
@@ -134,6 +136,73 @@ export const startNotificationScheduler = () => {
       }
     } catch (error) {
       console.error('NotificationScheduler: Tick failed:', error);
+    }
+  });
+
+  // Daily Summary Scheduler (Runs every hour)
+  cron.schedule('0 * * * *', async () => {
+    console.log('Running daily summary check...');
+    try {
+      // Find users with email notifications enabled
+      const users = await User.find({ 
+        'preferences.notificationChannels.email': true
+      });
+
+      for (const user of users) {
+        // Skip inactive users if status field exists
+        if (user.status && user.status !== 'active') continue;
+
+        try {
+          const timezone = user.timezone || 'UTC';
+          const now = new Date();
+          const { hour } = getLocalTimeParts(now, timezone);
+
+          // Send at 7 AM local time
+          if (hour === 7) {
+            // Get "today" in YYYY-MM-DD format for the user's timezone
+            // Note: toLocaleDateString with 'en-CA' gives YYYY-MM-DD
+            const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: timezone });
+            
+            // Create UTC range for this date
+            const startOfDay = new Date(todayStr + 'T00:00:00Z');
+            const endOfDay = new Date(startOfDay);
+            endOfDay.setDate(endOfDay.getDate() + 1);
+
+            // 1. Today's Scheduled Tasks & Shared Goals
+            const todayTasks = await Task.find({
+              userId: user._id,
+              date: { $gte: startOfDay, $lt: endOfDay },
+              completed: false,
+              taskType: { $in: [TASK_TYPES.SCHEDULE, TASK_TYPES.SHARED_GOAL] }
+            }).lean();
+
+            // 2. Today's Revisions
+            const pendingRevisions = await Task.find({
+              userId: user._id,
+              taskType: TASK_TYPES.REVISION,
+              date: { $gte: startOfDay, $lt: endOfDay },
+              completed: false
+            }).lean();
+
+            // 3. Missed Tasks (Past due, scheduled, not completed)
+            const missedTasks = await Task.find({
+              userId: user._id,
+              taskType: { $in: [TASK_TYPES.SCHEDULE, TASK_TYPES.SHARED_GOAL] },
+              date: { $lt: startOfDay },
+              completed: false,
+              isScheduled: true
+            }).lean();
+
+            if (todayTasks.length > 0 || pendingRevisions.length > 0 || missedTasks.length > 0) {
+              await sendDailyTaskSummary(user, { todayTasks, missedTasks, pendingRevisions });
+            }
+          }
+        } catch (err) {
+          console.error(`Failed to process daily summary for user ${user._id}:`, err);
+        }
+      }
+    } catch (error) {
+      console.error('Daily summary scheduler failed:', error);
     }
   });
 

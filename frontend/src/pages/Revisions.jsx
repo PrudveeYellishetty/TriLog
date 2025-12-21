@@ -121,6 +121,10 @@ function Revisions() {
               const entryId = revision.revisionData?.entryId
               const completedAt = revision.completedAt
               
+              const scheduledDate = new Date(scheduledAt);
+              const now = new Date();
+              const isDue = scheduledDate <= now;
+
               return (
               <div key={revision._id} className="revision-card card glass-card">
                 <div className="revision-header">
@@ -146,65 +150,72 @@ function Revisions() {
 
                 {status === 'pending' && (
                   <div className="revision-actions">
-                    {activeRevisionId === revision._id ? (
-                      <div className="revision-response-form" style={{ width: '100%' }}>
-                        <div className="form-group">
-                          <label className="label" style={{ fontSize: '0.875rem' }}>
-                            Your reflection on this topic:
-                          </label>
-                          <textarea
-                            className="textarea"
-                            value={revisionResponse}
-                            onChange={(e) => setRevisionResponse(e.target.value)}
-                            placeholder="What do you remember? What have you learned?"
-                            maxLength={1000}
-                            style={{ minHeight: '100px', marginBottom: '1rem' }}
-                          />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: '1rem' }}>
-                          <label className="label" style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
-                            Confidence level: {confidence}/5
-                          </label>
-                          <input
-                            type="range"
-                            min="1"
-                            max="5"
-                            value={confidence}
-                            onChange={(e) => setConfidence(parseInt(e.target.value))}
-                            className="confidence-slider"
-                            style={{ width: '100%' }}
-                          />
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
-                            <span>1 - Need review</span>
-                            <span>5 - Mastered</span>
+                    {isDue ? (
+                      activeRevisionId === revision._id ? (
+                        <div className="revision-response-form" style={{ width: '100%' }}>
+                          <div className="form-group">
+                            <label className="label" style={{ fontSize: '0.875rem' }}>
+                              Your reflection on this topic:
+                            </label>
+                            <textarea
+                              className="textarea"
+                              value={revisionResponse}
+                              onChange={(e) => setRevisionResponse(e.target.value)}
+                              placeholder="What do you remember? What have you learned?"
+                              maxLength={1000}
+                              style={{ minHeight: '100px', marginBottom: '1rem' }}
+                            />
+                          </div>
+                          <div className="form-group" style={{ marginBottom: '1rem' }}>
+                            <label className="label" style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
+                              Confidence level: {confidence}/5
+                            </label>
+                            <input
+                              type="range"
+                              min="1"
+                              max="5"
+                              value={confidence}
+                              onChange={(e) => setConfidence(parseInt(e.target.value))}
+                              className="confidence-slider"
+                              style={{ width: '100%' }}
+                            />
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
+                              <span>1 - Need review</span>
+                              <span>5 - Mastered</span>
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={handleCancel}
+                            >
+                              <X size={16} />
+                              Cancel
+                            </button>
+                            <button
+                              className="btn btn-primary btn-sm"
+                              onClick={() => handleComplete(revision._id)}
+                              disabled={completeRevisionMutation.isPending}
+                            >
+                              <CheckCircle size={16} />
+                              Mark Complete
+                            </button>
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            onClick={handleCancel}
-                          >
-                            <X size={16} />
-                            Cancel
-                          </button>
-                          <button
-                            className="btn btn-primary btn-sm"
-                            onClick={() => handleComplete(revision._id)}
-                            disabled={completeRevisionMutation.isPending}
-                          >
-                            <CheckCircle size={16} />
-                            Mark Complete
-                          </button>
-                        </div>
-                      </div>
+                      ) : (
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleComplete(revision._id)}
+                        >
+                          <CheckCircle size={16} />
+                          Complete Review
+                        </button>
+                      )
                     ) : (
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => handleComplete(revision._id)}
-                      >
-                        <CheckCircle size={16} />
-                        Complete Review
-                      </button>
+                      <div className="revision-locked-message" style={{ fontSize: '0.875rem', color: '#666', fontStyle: 'italic' }}>
+                        <Clock size={14} style={{ display: 'inline', marginRight: '4px' }} />
+                        Available on {format(scheduledDate, 'MMM d')}
+                      </div>
                     )}
                   </div>
                 )}

@@ -125,7 +125,11 @@ function SharedGoals() {
     },
     onSuccess: () => {
       setInviteEmail('');
+      toast.success('Invitation sent successfully!');
       queryClient.invalidateQueries(['friends']);
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || 'Failed to send invitation');
     }
   });
 
@@ -214,12 +218,9 @@ function SharedGoals() {
         );
       }
 
-      console.log('Friends data:', friends);
-
       return (
         <div className="friends-grid">
           {friends.map((friend) => {
-            console.log('Friend:', friend.name, 'currentStreak:', friend.currentStreak, 'longestStreak:', friend.longestStreak);
             return (
               <div key={friend.friendshipId} className="friend-card">
                 <div className="friend-avatar">
@@ -550,25 +551,20 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
   const isUserPending = userParticipant?.status === 'pending';
   const alreadyScheduled = !!goal.userHasScheduled;
 
+  // Check if missed
+  const scheduleDate = goal.scheduleDetails?.date ? new Date(goal.scheduleDetails.date) : null;
+  const now = new Date();
+  const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  
+  const isMissed = alreadyScheduled && 
+                   !goal.scheduleDetails?.completed && 
+                   scheduleDate && 
+                   scheduleDate < todayUTC;
+
   // Check if already scheduled today
   const isScheduledToday = todaysTasks.some(task => 
     task.sharedGoalData?.goalId === goal._id
   );
-
-  // Debug logging
-  console.log('GoalCard Debug:', {
-    goalName: goal.goalName,
-    currentUserId,
-    userName: user?.name,
-    creatorId: goal.createdBy?._id || goal.createdBy?.id,
-    creatorName: goal.createdBy?.name,
-    isCreator,
-    userParticipant,
-    isUserPending,
-    hasUserAccepted,
-    participants: goal.participants,
-    willShowAcceptButton: !isCreator && isUserPending
-  });
 
   // Accept/Reject mutation
   const respondMutation = useMutation({
@@ -636,12 +632,6 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
       </div>
 
       <div className="goal-actions">
-        {/* Debug info - remove after testing */}
-        {process.env.NODE_ENV === 'development' && (
-          <div style={{ fontSize: '0.7rem', color: '#666', width: '100%', marginBottom: '0.5rem' }}>
-            Creator: {isCreator ? 'Yes' : 'No'} | Pending: {isUserPending ? 'Yes' : 'No'} | Accepted: {hasUserAccepted ? 'Yes' : 'No'}
-          </div>
-        )}
         
         {/* Show accept/reject only for non-creator when their status is pending */}
         {!isCreator && isUserPending && !isCompleted && (
@@ -667,16 +657,27 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
         
         {/* Show schedule button for anyone who has accepted */}
         {hasUserAccepted && !isCompleted && (
-          isScheduledToday || alreadyScheduled ? (
-            <button className="btn btn-secondary btn-sm" disabled style={{ opacity: 0.7, cursor: 'default' }}>
-              <CheckCircle size={16} />
-              {isScheduledToday ? 'Scheduled Today' : 'Scheduled'}
+          isMissed ? (
+            <button 
+              className="btn btn-primary btn-sm" 
+              onClick={() => onSchedule(goal)}
+              style={{ backgroundColor: '#f59e0b', borderColor: '#f59e0b' }}
+            >
+              <Clock size={16} />
+              Reschedule
             </button>
           ) : (
-            <button className="btn btn-primary btn-sm" onClick={() => onSchedule(goal)}>
-              <Calendar size={16} />
-              Add to Schedule
-            </button>
+            isScheduledToday || alreadyScheduled ? (
+              <button className="btn btn-secondary btn-sm" disabled style={{ opacity: 0.7, cursor: 'default' }}>
+                <CheckCircle size={16} />
+                {isScheduledToday ? 'Scheduled Today' : 'Scheduled'}
+              </button>
+            ) : (
+              <button className="btn btn-primary btn-sm" onClick={() => onSchedule(goal)}>
+                <Calendar size={16} />
+                Add to Schedule
+              </button>
+            )
           )
         )}
         
@@ -862,6 +863,8 @@ function CreateGoalModal({ onClose, friends, initialFriendId }) {
 }
 
 function ScheduleGoalModal({ goal, onClose }) {
+  const isReschedule = goal.userHasScheduled && goal.scheduleDetails && !goal.scheduleDetails.completed;
+  
   const [formData, setFormData] = useState({
     scheduledDate: new Date().toISOString().split('T')[0],
     scheduledStartTime: '09:00',
@@ -872,47 +875,51 @@ function ScheduleGoalModal({ goal, onClose }) {
 
   const queryClient = useQueryClient();
 
-  // Create shared goal schedule AND add to personal schedule
+  // Create shared goal schedule OR update existing one
   const scheduleMutation = useMutation({
     mutationFn: async (data) => {
-      // First create the shared goal schedule
-      const sharedScheduleResponse = await sharedGoalsAPI.schedule(goal._id, data);
-      const sharedSchedule = sharedScheduleResponse.data.data;
+      if (isReschedule) {
+        // Update existing task
+        const taskId = goal.scheduleDetails.taskId;
+        const updateData = {
+          date: data.scheduledDate,
+          startTime: data.scheduledStartTime,
+          endTime: data.scheduledEndTime,
+          // Preserve other fields
+        };
+        const response = await api.put(`/tasks/${taskId}`, updateData);
+        return response.data.data;
+      } else {
+        // First create the shared goal schedule
+        const sharedScheduleResponse = await sharedGoalsAPI.schedule(goal._id, data);
+        const sharedSchedule = sharedScheduleResponse.data.data;
 
-      // Then add to personal daily schedule; rollback shared schedule if this fails
-      const taskData = {
-        taskType: 'schedule',
-        date: data.scheduledDate,
-        name: goal.goalName,
-        startTime: data.scheduledStartTime,
-        endTime: data.scheduledEndTime,
-        scheduleData: {
-          priority: goal.difficulty === 'hard' ? 'high' : goal.difficulty === 'easy' ? 'low' : 'medium',
-          color: getCategoryColor(goal.category),
-          notes: goal.description || ''
-        },
-        sharedGoalData: {
-          goalId: goal._id,
-          sharedGoalScheduleId: sharedSchedule._id,
-          goalName: goal.goalName
+        // Update the created task with schedule metadata (priority, color, notes)
+        const updateData = {
+          scheduleData: {
+            priority: goal.difficulty === 'hard' ? 'high' : goal.difficulty === 'easy' ? 'low' : 'medium',
+            color: getCategoryColor(goal.category),
+            notes: goal.description || ''
+          }
+        };
+
+        try {
+          await api.put(`/tasks/${sharedSchedule._id}`, updateData);
+        } catch (err) {
+          // Roll back the shared-goal schedule task so duplicates don't remain when conflicts occur
+          await api.delete(`/tasks/${sharedSchedule._id}`).catch(() => {});
+          throw err;
         }
-      };
 
-      try {
-        await api.post('/tasks', taskData);
-      } catch (err) {
-        // Roll back the shared-goal schedule task so duplicates don't remain when conflicts occur
-        await api.delete(`/tasks/${sharedSchedule._id}`).catch(() => {});
-        throw err;
+        return sharedSchedule;
       }
-
-      return sharedSchedule;
     },
     onSuccess: () => {
       queryClient.invalidateQueries(['shared-goals']);
       queryClient.invalidateQueries(['tasks']);
       queryClient.invalidateQueries(['tasks', 'schedule']);
       queryClient.invalidateQueries(['todays-tasks']);
+      toast.success(isReschedule ? 'Goal rescheduled successfully!' : 'Goal scheduled successfully!');
       onClose();
     },
     onError: (err) => {
@@ -943,7 +950,7 @@ function ScheduleGoalModal({ goal, onClose }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>Schedule: {goal.goalName}</h2>
+          <h2>{isReschedule ? 'Reschedule' : 'Schedule'}: {goal.goalName}</h2>
           <button className="icon-btn" onClick={onClose}>×</button>
         </div>
 

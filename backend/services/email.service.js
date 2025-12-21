@@ -106,7 +106,12 @@ export const sendWelcomeEmail = async (user) => {
               
               <div class="feature">
                 <strong>📝 Daily Entries</strong>
-                <p>Track your three most important tasks each day and answer reflection questions.</p>
+                <p>Log your daily activities and what you learned.</p>
+              </div>
+              
+              <div class="feature">
+                <strong>🤝 Shared Goals</strong>
+                <p>Collaborate with friends on goals and keep each other accountable.</p>
               </div>
               
               <div class="feature">
@@ -290,5 +295,80 @@ export const sendFriendInvitationEmail = async ({ email, invitedBy, invitedByEma
   } catch (error) {
     console.error('Error sending friend invitation email:', error);
     throw new Error('Failed to send friend invitation email');
+  }
+};
+
+/**
+ * Send daily task summary email
+ * @param {Object} user - User object
+ * @param {Object} data - Task data { todayTasks, missedTasks, pendingRevisions }
+ */
+export const sendDailyTaskSummary = async (user, { todayTasks, missedTasks, pendingRevisions }) => {
+  const status = getEmailConfigStatus();
+  if (!status.enabled || !status.ok) {
+    console.log('Email sending skipped: Configuration incomplete or disabled');
+    return { success: false, error: 'Email configuration incomplete' };
+  }
+
+  const totalTasks = todayTasks.length + missedTasks.length + pendingRevisions.length;
+  if (totalTasks === 0) return { success: true, skipped: true };
+
+  const mailOptions = {
+    from: `"${process.env.APP_NAME || 'TriLog'}" <${process.env.SMTP_USER}>`,
+    to: user.email,
+    subject: `Action Required: You have ${totalTasks} pending items for today`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f4f4f4; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: linear-gradient(135deg, #2F6D2F 0%, #255B25 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+            .content { background: #ffffff; padding: 30px; border-radius: 0 0 10px 10px; }
+            .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+            .btn { display: inline-block; padding: 12px 24px; background-color: #2F6D2F; color: white; text-decoration: none; border-radius: 5px; margin-top: 20px; font-weight: bold; }
+            .stat-box { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: center; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="header">
+              <h1>☀️ Good Morning, ${user.name.split(' ')[0]}!</h1>
+            </div>
+            <div class="content">
+              <p>You have tasks waiting for your attention today.</p>
+              
+              <div class="stat-box">
+                <p style="font-size: 1.2em; margin: 0;">
+                  You have <strong>${totalTasks} items</strong> to review.
+                </p>
+                <p style="color: #666; font-size: 0.9em; margin-top: 5px;">
+                  (Includes missed tasks and scheduled revisions)
+                </p>
+              </div>
+
+              <p>Please log in to TriLog to allocate time for your revisions and reschedule any missed tasks.</p>
+              
+              <div style="text-align: center;">
+                <a href="${process.env.CLIENT_URL || 'http://localhost:3000'}/schedule" class="btn">Check My Tasks</a>
+              </div>
+            </div>
+            <div class="footer">
+              <p>&copy; ${new Date().getFullYear()} TriLog. All rights reserved.</p>
+            </div>
+          </div>
+        </body>
+      </html>
+    `,
+  };
+
+  try {
+    await transporter.sendMail(mailOptions);
+    console.log(`Daily summary email sent to ${user.email}`);
+    return { success: true };
+  } catch (error) {
+    console.error('Error sending daily summary email:', error);
+    return { success: false, error: error.message };
   }
 };

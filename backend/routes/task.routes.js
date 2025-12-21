@@ -10,7 +10,8 @@ import {
   allocateTimeToRevision,
   completeRevision,
   repeatRevision,
-  updateScheduleTimes
+  updateScheduleTimes,
+  getMissedTasks
 } from '../controllers/task.controller.js';
 import { protect } from '../middleware/auth.js';
 import { TASK_TYPES } from '../utils/constants.js';
@@ -46,6 +47,7 @@ const completeRevisionValidation = [
 ];
 
 // Routes
+router.get('/missed', getMissedTasks);
 router.get('/', query('date').notEmpty(), getTasksByDate);
 router.post('/', createTaskValidation, createTask);
 router.put('/schedule/times', [

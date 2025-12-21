@@ -60,6 +60,17 @@ function Schedule() {
 
   const pendingRevisions = pendingRevisionsData?.revisions || []
 
+  // Fetch missed tasks
+  const { data: missedTasksData } = useQuery({
+    queryKey: ['missed-tasks'],
+    queryFn: async () => {
+      const response = await api.get('/tasks/missed')
+      return response.data
+    }
+  })
+
+  const missedTasks = missedTasksData?.data || []
+
   // Initialize wake/bed times from API response (or tasks) only when data changes
   useEffect(() => {
     if (scheduleData?.wakeTime) {
@@ -130,6 +141,7 @@ function Schedule() {
   const updateTaskMutation = useMutation({
     mutationFn: async ({ taskId, updates }) => {
       const response = await api.put(`/tasks/${taskId}`, {
+        date: dateStr, // Ensure task is moved to current selected date if it was from another date
         name: updates.taskName,
         startTime: updates.startTime,
         endTime: updates.endTime,
@@ -144,6 +156,7 @@ function Schedule() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries(['tasks', 'schedule', dateStr])
+      queryClient.invalidateQueries(['missed-tasks']) // Invalidate missed tasks
       toast.success('Task updated!')
       setEditingTask(null)
       setShowTaskModal(false)
@@ -512,6 +525,54 @@ function Schedule() {
         {schedule?.productiveHours > 0 && (
           <div className="productive-hours">
             Productive Hours: <strong>{schedule.productiveHours.toFixed(1)}h</strong>
+          </div>
+        )}
+
+        {/* Missed Tasks */}
+        {missedTasks.length > 0 && (
+          <div className="pending-revisions-section" style={{ borderColor: '#ef4444', marginBottom: '1rem' }}>
+            <h3 className="section-title" style={{ color: '#ef4444' }}>
+              ⚠️ Missed Tasks ({missedTasks.length})
+            </h3>
+            <p className="section-subtitle">These tasks were scheduled but not completed. Reschedule them?</p>
+            <div className="pending-revisions-list">
+              {missedTasks.map((task) => (
+                <div key={task._id} className="pending-revision-card">
+                  <div className="revision-info">
+                    <div className="revision-badge" style={{ backgroundColor: '#ef4444' }}>
+                      {new Date(task.date).toLocaleDateString()}
+                    </div>
+                    <div className="revision-text">{task.name}</div>
+                  </div>
+                  <button 
+                    className="allocate-btn"
+                    onClick={() => {
+                      setEditingTask(task);
+                      const startConverted = convertTo12Hour(task.startTime);
+                      const endConverted = convertTo12Hour(task.endTime);
+                      const [startHour, startMinute] = startConverted.time.split(':');
+                      const [endHour, endMinute] = endConverted.time.split(':');
+                      
+                      setNewTask({
+                        taskName: task.name,
+                        startHour,
+                        startMinute,
+                        startPeriod: startConverted.period,
+                        endHour,
+                        endMinute,
+                        endPeriod: endConverted.period,
+                        priority: task.scheduleData?.priority || 'medium',
+                        notes: task.scheduleData?.notes || '',
+                        revisionId: null
+                      });
+                      setShowTaskModal(true);
+                    }}
+                  >
+                    Reschedule
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
