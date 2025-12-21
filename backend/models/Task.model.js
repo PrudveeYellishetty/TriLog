@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { TASK_TYPES, REVISION_STATUS, REVISION_INTERVALS } from '../utils/constants.js';
 
 const taskSchema = new mongoose.Schema({
   userId: {
@@ -9,7 +10,7 @@ const taskSchema = new mongoose.Schema({
   },
   taskType: {
     type: String,
-    enum: ['schedule', 'revision', 'shared-goal'],
+    enum: Object.values(TASK_TYPES),
     required: true,
     index: true
   },
@@ -84,13 +85,13 @@ const taskSchema = new mongoose.Schema({
     originalText: String,
     revisionType: {
       type: Number,
-      enum: [1, 3, 7]
+      enum: REVISION_INTERVALS
     },
     scheduledAt: Date,
     status: {
       type: String,
-      enum: ['pending', 'notified', 'completed', 'missed', 'ignored'],
-      default: 'pending'
+      enum: Object.values(REVISION_STATUS),
+      default: REVISION_STATUS.PENDING
     },
     notifiedAt: Date,
     responseText: String,

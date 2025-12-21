@@ -2,6 +2,8 @@ import SharedGoal from '../models/SharedGoal.model.js';
 import Task from '../models/Task.model.js';
 import Friendship from '../models/Friendship.model.js';
 
+import { TASK_TYPES } from '../utils/constants.js';
+
 // @desc    Create a new shared goal
 // @route   POST /api/shared-goals
 // @access  Private
@@ -89,10 +91,22 @@ export const getSharedGoals = async (req, res, next) => {
       .populate('participants.userId', 'name email')
       .sort({ createdAt: -1 });
 
+    // Decorate with userHasScheduled so frontend can hide the button even if scheduled on a different day
+    const goalsWithScheduleFlag = await Promise.all(sharedGoals.map(async (goal) => {
+      const userHasScheduled = await Task.exists({
+        userId: req.user.id,
+        taskType: TASK_TYPES.SHARED_GOAL,
+        'sharedGoalData.goalId': goal._id
+      });
+      const obj = goal.toObject();
+      obj.userHasScheduled = !!userHasScheduled;
+      return obj;
+    }));
+
     // Filter based on status if provided
     let filteredGoals = sharedGoals;
     if (status === 'pending') {
-      // Show goals where user's participant status is pending
+      // User pending invite
       filteredGoals = sharedGoals.filter(goal => {
         const userParticipant = goal.participants.find(
           p => p.userId._id.toString() === req.user.id
@@ -100,19 +114,24 @@ export const getSharedGoals = async (req, res, next) => {
         return userParticipant && userParticipant.status === 'pending';
       });
     } else if (status === 'active') {
-      // Show goals where user has accepted
+      // Accepted and goal still active
       filteredGoals = sharedGoals.filter(goal => {
         const userParticipant = goal.participants.find(
           p => p.userId._id.toString() === req.user.id
         );
-        return userParticipant && userParticipant.status === 'accepted';
+        return userParticipant && userParticipant.status === 'accepted' && goal.status === 'active';
       });
+    } else if (status === 'completed') {
+      // Completed goals
+      filteredGoals = sharedGoals.filter(goal => goal.status === 'completed');
     }
+
+    const filteredWithFlag = goalsWithScheduleFlag.filter(goal => filteredGoals.some(g => g._id.toString() === goal._id.toString()));
 
     res.status(200).json({
       success: true,
-      count: filteredGoals.length,
-      data: filteredGoals
+      count: filteredWithFlag.length,
+      data: filteredWithFlag
     });
   } catch (error) {
     next(error);
@@ -147,9 +166,18 @@ export const getSharedGoal = async (req, res, next) => {
       });
     }
 
+    const userHasScheduled = await Task.exists({
+      userId: req.user.id,
+      taskType: TASK_TYPES.SHARED_GOAL,
+      'sharedGoalData.goalId': sharedGoal._id
+    });
+
+    const goalObj = sharedGoal.toObject();
+    goalObj.userHasScheduled = !!userHasScheduled;
+
     res.status(200).json({
       success: true,
-      data: sharedGoal
+      data: goalObj
     });
   } catch (error) {
     next(error);
@@ -261,16 +289,18 @@ export const scheduleSharedGoal = async (req, res, next) => {
     }
 
     // Check if already scheduled for this date
-    const taskDate = new Date(scheduledDate);
-    taskDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(taskDate);
-    endDate.setHours(23, 59, 59, 999);
+    const startOfDay = new Date(scheduledDate + 'T00:00:00Z');
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+    
+    // Define taskDate for creation
+    const taskDate = startOfDay;
 
     const existingTask = await Task.findOne({
       userId: req.user.id,
-      taskType: 'shared-goal',
+      taskType: TASK_TYPES.SHARED_GOAL,
       'sharedGoalData.goalId': req.params.id,
-      date: { $gte: taskDate, $lte: endDate }
+      date: { $gte: startOfDay, $lt: endOfDay }
     });
 
     if (existingTask) {
@@ -284,7 +314,7 @@ export const scheduleSharedGoal = async (req, res, next) => {
     if (scheduledStartTime && scheduledEndTime) {
       const conflicts = await Task.find({
         userId: req.user.id,
-        date: taskDate,
+        date: { $gte: startOfDay, $lt: endOfDay },
         startTime: { $ne: null },
         $or: [
           { startTime: { $lt: scheduledEndTime }, endTime: { $gt: scheduledStartTime } }
@@ -306,11 +336,12 @@ export const scheduleSharedGoal = async (req, res, next) => {
 
     const schedule = await Task.create({
       userId: req.user.id,
-      taskType: 'shared-goal',
+      taskType: TASK_TYPES.SHARED_GOAL,
       date: taskDate,
       name: sharedGoal.goalName,
       startTime: scheduledStartTime,
       endTime: scheduledEndTime,
+      isScheduled: !!(scheduledStartTime || scheduledEndTime),
       completed: false,
       sharedGoalData: {
         goalId: req.params.id,
@@ -378,13 +409,30 @@ export const markScheduleComplete = async (req, res, next) => {
     }
     await schedule.save();
 
-    // Update shared goal progress
-    const sharedGoal = await SharedGoal.findById(schedule.sharedGoalData.goalId);
-    
-    if (sharedGoal) {
-      // Update total hours
-      sharedGoal.currentHours = (sharedGoal.currentHours || 0) + (hoursSpent || 0);
-      await sharedGoal.save();
+      // Update shared goal progress
+      const sharedGoal = await SharedGoal.findById(schedule.sharedGoalData.goalId);
+      
+      if (sharedGoal) {
+        // Update total hours; completion handled when all accepted participants complete
+        sharedGoal.currentHours = (sharedGoal.currentHours || 0) + (hoursSpent || 0);
+        await sharedGoal.save();
+
+        const acceptedIds = sharedGoal.participants
+          .filter(p => p.status === 'accepted')
+          .map(p => p.userId.toString());
+
+        const completedUserIds = await Task.distinct('userId', {
+          taskType: TASK_TYPES.SHARED_GOAL,
+          'sharedGoalData.goalId': sharedGoal._id,
+          completed: true,
+          userId: { $in: acceptedIds }
+        });
+
+        const allDone = acceptedIds.every(id => completedUserIds.map(String).includes(id));
+        if (allDone) {
+          sharedGoal.status = 'completed';
+          await sharedGoal.save();
+        }
 
       // Update friendship streak for all participants
       const otherParticipants = sharedGoal.participants.filter(
@@ -392,18 +440,18 @@ export const markScheduleComplete = async (req, res, next) => {
       );
 
       for (const participant of otherParticipants) {
-        // Check if the other participant also completed today
-        const completionDate = new Date(schedule.completedAt);
-        completionDate.setHours(0, 0, 0, 0);
-        const endOfDay = new Date(completionDate);
-        endOfDay.setHours(23, 59, 59, 999);
+        // Check if the other participant also completed the task for the same logical day
+        const startOfDay = new Date(schedule.date);
+        startOfDay.setUTCHours(0, 0, 0, 0);
+        const endOfDay = new Date(startOfDay);
+        endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
 
         const otherCompletion = await Task.findOne({
           userId: participant.userId,
-          taskType: 'shared-goal',
+          taskType: TASK_TYPES.SHARED_GOAL,
           'sharedGoalData.goalId': sharedGoal._id,
           completed: true,
-          completedAt: { $gte: completionDate, $lte: endOfDay }
+          date: { $gte: startOfDay, $lt: endOfDay }
         });
 
         if (otherCompletion) {
@@ -417,31 +465,32 @@ export const markScheduleComplete = async (req, res, next) => {
           });
 
           if (friendship) {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            // Use the task's logical date for streak calculation (UTC midnight)
+            const currentStreakDate = new Date(startOfDay);
             
             const lastStreakDate = friendship.lastStreakDate ? 
               new Date(friendship.lastStreakDate) : null;
+            if (lastStreakDate) lastStreakDate.setUTCHours(0, 0, 0, 0);
             
-            if (lastStreakDate) {
-              lastStreakDate.setHours(0, 0, 0, 0);
-            }
-            
-            const yesterday = new Date(today);
-            yesterday.setDate(yesterday.getDate() - 1);
+            // Calculate yesterday relative to the current task date
+            const yesterday = new Date(currentStreakDate);
+            yesterday.setUTCDate(yesterday.getUTCDate() - 1);
 
             if (!lastStreakDate || lastStreakDate.getTime() === yesterday.getTime()) {
               // Continue or start streak
               friendship.currentStreak = (friendship.currentStreak || 0) + 1;
-              friendship.lastStreakDate = today;
+              friendship.lastStreakDate = currentStreakDate;
               
               if (friendship.currentStreak > (friendship.longestStreak || 0)) {
                 friendship.longestStreak = friendship.currentStreak;
               }
-            } else if (lastStreakDate.getTime() !== today.getTime()) {
+            } else if (lastStreakDate.getTime() !== currentStreakDate.getTime()) {
               // Streak broken, reset to 1
-              friendship.currentStreak = 1;
-              friendship.lastStreakDate = today;
+              // But only if the new date is AFTER the last streak date
+              if (currentStreakDate > lastStreakDate) {
+                friendship.currentStreak = 1;
+                friendship.lastStreakDate = currentStreakDate;
+              }
             }
 
             await friendship.save();
@@ -467,17 +516,16 @@ export const getGoalSchedules = async (req, res, next) => {
     const { date, userId } = req.query;
 
     const query = { 
-      taskType: 'shared-goal',
+      taskType: TASK_TYPES.SHARED_GOAL,
       'sharedGoalData.goalId': req.params.id 
     };
 
     if (date) {
-      const startOfDay = new Date(date);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(date);
-      endOfDay.setHours(23, 59, 59, 999);
+      const startOfDay = new Date(date + 'T00:00:00Z');
+      const endOfDay = new Date(startOfDay);
+      endOfDay.setDate(endOfDay.getDate() + 1);
       
-      query.date = { $gte: startOfDay, $lte: endOfDay };
+      query.date = { $gte: startOfDay, $lt: endOfDay };
     }
 
     if (userId) {
@@ -533,7 +581,7 @@ export const deleteSharedGoal = async (req, res, next) => {
     // Also delete any scheduled tasks that were created from this shared goal
     // These are tasks with taskType='schedule' but have sharedGoalData.goalId
     await Task.deleteMany({
-      taskType: 'schedule',
+      taskType: TASK_TYPES.SCHEDULE,
       'sharedGoalData.goalId': req.params.id
     });
 

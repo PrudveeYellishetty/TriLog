@@ -1,12 +1,23 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: '/api',
+  // Use env-provided API URL; fall back to relative /api for dev proxy
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   timeout: 15000, // 15 seconds timeout
   headers: {
     'Content-Type': 'application/json',
   },
 })
+
+// Global refresh handling to avoid duplicate refresh calls and flickering redirects
+let isRefreshing = false
+let refreshWaiters = []
+let hasRedirected = false
+
+const notifyWaiters = (newAccessToken) => {
+  refreshWaiters.forEach((resume) => resume(newAccessToken))
+  refreshWaiters = []
+}
 
 // Request interceptor - add auth token
 api.interceptors.request.use(
@@ -32,29 +43,51 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true
 
-      try {
-        const refreshToken = localStorage.getItem('refreshToken')
-        if (!refreshToken) {
-          throw new Error('No refresh token')
+      const refreshToken = localStorage.getItem('refreshToken')
+      if (!refreshToken) {
+        // No refresh token; logout once and redirect
+        if (!hasRedirected) {
+          hasRedirected = true
+          localStorage.removeItem('accessToken')
+          localStorage.removeItem('refreshToken')
+          window.location.replace('/login')
         }
+        return Promise.reject(error)
+      }
 
-        const response = await axios.post(
-          '/api/auth/refresh',
-          { refreshToken }
-        )
+      // If a refresh is already in progress, queue this request until it completes
+      if (isRefreshing) {
+        return new Promise((resolve) => {
+          refreshWaiters.push((newAccessToken) => {
+            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`
+            resolve(api(originalRequest))
+          })
+        })
+      }
 
+      // Start refresh
+      isRefreshing = true
+      try {
+        const response = await api.post('/auth/refresh', { refreshToken })
         const { accessToken, refreshToken: newRefreshToken } = response.data
         localStorage.setItem('accessToken', accessToken)
         localStorage.setItem('refreshToken', newRefreshToken)
+        isRefreshing = false
+        notifyWaiters(accessToken)
 
         // Retry original request with new token
         originalRequest.headers.Authorization = `Bearer ${accessToken}`
         return api(originalRequest)
       } catch (refreshError) {
-        // Refresh failed - clear tokens and redirect to login
+        isRefreshing = false
+        notifyWaiters(null)
+        // Refresh failed - clear tokens and redirect once
         localStorage.removeItem('accessToken')
         localStorage.removeItem('refreshToken')
-        window.location.href = '/login'
+        if (!hasRedirected) {
+          hasRedirected = true
+          window.location.replace('/login')
+        }
         return Promise.reject(refreshError)
       }
     }

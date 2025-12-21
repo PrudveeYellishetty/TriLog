@@ -95,7 +95,7 @@ export const createEntry = async (req, res, next) => {
     let revisionScheduleIds = [];
     if (reviseItems.length > 0) {
       try {
-        revisionScheduleIds = await scheduleRevisions(entry);
+        revisionScheduleIds = await scheduleRevisions(entry, null, req.user.timezone);
       } catch (revisionError) {
         console.error('Failed to schedule revisions:', revisionError);
         // Don't fail the entry creation if revision scheduling fails

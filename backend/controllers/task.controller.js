@@ -1,8 +1,10 @@
 import { validationResult } from 'express-validator';
 import Task from '../models/Task.model.js';
+import DaySchedule from '../models/DaySchedule.model.js';
 import DailyEntry from '../models/DailyEntry.model.js';
 import SharedGoal from '../models/SharedGoal.model.js';
 import Friendship from '../models/Friendship.model.js';
+import { TASK_TYPES, REVISION_STATUS } from '../utils/constants.js';
 
 // @desc    Get all tasks for a date (schedule, revisions, shared goals)
 // @route   GET /api/tasks?date=YYYY-MM-DD&type=schedule|revision|shared-goal&status=pending&limit=10&page=1
@@ -17,11 +19,12 @@ export const getTasksByDate = async (req, res, next) => {
 
     // Date filtering (optional)
     if (date) {
-      const taskDate = new Date(date);
-      taskDate.setHours(0, 0, 0, 0);
-      const endDate = new Date(taskDate);
-      endDate.setHours(23, 59, 59, 999);
-      query.date = { $gte: taskDate, $lte: endDate };
+      // Use UTC date range to avoid timezone issues
+      const startOfDay = new Date(date + 'T00:00:00Z');
+      const endOfDay = new Date(startOfDay);
+      endOfDay.setDate(endOfDay.getDate() + 1);
+      
+      query.date = { $gte: startOfDay, $lt: endOfDay };
     }
 
     // Type filtering
@@ -30,10 +33,10 @@ export const getTasksByDate = async (req, res, next) => {
     }
 
     // Status filtering for revisions
-    if (status && type === 'revision') {
-      if (status === 'completed') {
+    if (status && type === TASK_TYPES.REVISION) {
+      if (status === REVISION_STATUS.COMPLETED) {
         query.completed = true;
-      } else if (status === 'pending') {
+      } else if (status === REVISION_STATUS.PENDING) {
         query.completed = false;
       }
     }
@@ -50,14 +53,40 @@ export const getTasksByDate = async (req, res, next) => {
 
     // Calculate productive hours from completed schedule tasks
     const productiveHours = tasks
-      .filter(t => t.taskType === 'schedule' && t.completed)
+      .filter(t => t.taskType === TASK_TYPES.SCHEDULE && t.completed)
       .reduce((total, task) => total + (task.duration || 0), 0) / 60;
+
+    // Resolve wake/bed times: priority DaySchedule override, then first schedule task, then defaults
+    let wakeTime = '06:00';
+    let bedTime = '22:00';
+
+    if (date) {
+      const startOfDay = new Date(date + 'T00:00:00Z');
+      const endOfDay = new Date(startOfDay);
+      endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
+
+      const daySchedule = await DaySchedule.findOne({
+        userId,
+        date: { $gte: startOfDay, $lt: endOfDay }
+      });
+
+      if (daySchedule?.wakeTime) wakeTime = daySchedule.wakeTime;
+      if (daySchedule?.bedTime) bedTime = daySchedule.bedTime;
+
+      if (!daySchedule) {
+        const firstScheduleTask = tasks.find(t => t.taskType === TASK_TYPES.SCHEDULE && t.scheduleData);
+        if (firstScheduleTask?.scheduleData?.wakeTime) wakeTime = firstScheduleTask.scheduleData.wakeTime;
+        if (firstScheduleTask?.scheduleData?.bedTime) bedTime = firstScheduleTask.scheduleData.bedTime;
+      }
+    }
 
     res.json({
       success: true,
       data: date ? {
         tasks,
-        productiveHours: Math.round(productiveHours * 10) / 10
+        productiveHours: Math.round(productiveHours * 10) / 10,
+        wakeTime,
+        bedTime
       } : tasks,
       pagination: {
         total,
@@ -87,8 +116,8 @@ export const createTask = async (req, res, next) => {
     const { taskType, date, name, startTime, endTime, ...rest } = req.body;
     const userId = req.user._id;
 
-    const taskDate = new Date(date);
-    taskDate.setHours(0, 0, 0, 0);
+    // Use UTC date to avoid timezone issues
+    const taskDate = new Date(date + 'T00:00:00Z');
 
     // Ensure time format is HH:mm with leading zeros
     const formatTime = (time) => {
@@ -219,12 +248,12 @@ export const toggleTaskCompletion = async (req, res, next) => {
     task.completedAt = task.completed ? new Date() : null;
 
     // Update revision status if it's a revision task
-    if (task.taskType === 'revision' && task.revisionData) {
-      task.revisionData.status = task.completed ? 'completed' : 'pending';
+    if (task.taskType === TASK_TYPES.REVISION && task.revisionData) {
+      task.revisionData.status = task.completed ? REVISION_STATUS.COMPLETED : REVISION_STATUS.PENDING;
     }
 
     // Handle shared goal completion
-    if (task.taskType === 'shared-goal' && task.sharedGoalData?.goalId) {
+    if (task.taskType === TASK_TYPES.SHARED_GOAL && task.sharedGoalData?.goalId) {
       const sharedGoal = await SharedGoal.findById(task.sharedGoalData.goalId);
       
       if (sharedGoal) {
@@ -252,18 +281,18 @@ export const toggleTaskCompletion = async (req, res, next) => {
           );
 
           for (const participant of otherParticipants) {
-            // Check if the other participant also completed today
-            const completionDate = new Date(task.completedAt);
-            completionDate.setHours(0, 0, 0, 0);
-            const endOfDay = new Date(completionDate);
-            endOfDay.setHours(23, 59, 59, 999);
+            // Check if the other participant also completed the task for the same logical day
+            const startOfDay = new Date(task.date);
+            startOfDay.setUTCHours(0, 0, 0, 0);
+            const endOfDay = new Date(startOfDay);
+            endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
 
             const otherCompletion = await Task.findOne({
               userId: participant.userId,
-              taskType: 'shared-goal',
+              taskType: TASK_TYPES.SHARED_GOAL,
               'sharedGoalData.goalId': sharedGoal._id,
               completed: true,
-              completedAt: { $gte: completionDate, $lte: endOfDay }
+              date: { $gte: startOfDay, $lt: endOfDay }
             });
 
             if (otherCompletion) {
@@ -277,35 +306,56 @@ export const toggleTaskCompletion = async (req, res, next) => {
               });
 
               if (friendship) {
-                const today = new Date();
-                today.setHours(0, 0, 0, 0);
+                // Use the task's logical date for streak calculation
+                const currentStreakDate = new Date(startOfDay);
                 
                 const lastStreakDate = friendship.lastStreakDate ? 
                   new Date(friendship.lastStreakDate) : null;
+                if (lastStreakDate) lastStreakDate.setUTCHours(0, 0, 0, 0);
                 
-                if (lastStreakDate) {
-                  lastStreakDate.setHours(0, 0, 0, 0);
-                }
-                
-                const yesterday = new Date(today);
-                yesterday.setDate(yesterday.getDate() - 1);
+                // Calculate yesterday relative to the current task date
+                const yesterday = new Date(currentStreakDate);
+                yesterday.setUTCDate(yesterday.getUTCDate() - 1);
 
                 if (!lastStreakDate || lastStreakDate.getTime() === yesterday.getTime()) {
                   friendship.currentStreak = (friendship.currentStreak || 0) + 1;
-                  friendship.lastStreakDate = today;
+                  friendship.lastStreakDate = currentStreakDate;
                   
                   if (friendship.currentStreak > (friendship.longestStreak || 0)) {
                     friendship.longestStreak = friendship.currentStreak;
                   }
-                } else if (lastStreakDate.getTime() !== today.getTime()) {
-                  friendship.currentStreak = 1;
-                  friendship.lastStreakDate = today;
+                } else if (lastStreakDate.getTime() !== currentStreakDate.getTime()) {
+                  // If not today and not yesterday, reset streak
+                  // But only if the new date is AFTER the last streak date
+                  if (currentStreakDate > lastStreakDate) {
+                    friendship.currentStreak = 1;
+                    friendship.lastStreakDate = currentStreakDate;
+                  }
                 }
 
                 await friendship.save();
               }
             }
           }
+          // Mark goal completed if hours target reached
+          // If every accepted participant has completed at least one shared-goal task, mark goal completed
+          const acceptedIds = sharedGoal.participants
+            .filter(p => p.status === 'accepted')
+            .map(p => p.userId.toString());
+
+          const completedUserIds = await Task.distinct('userId', {
+            taskType: TASK_TYPES.SHARED_GOAL,
+            'sharedGoalData.goalId': sharedGoal._id,
+            completed: true,
+            userId: { $in: acceptedIds }
+          });
+
+          const allDone = acceptedIds.every(id => completedUserIds.map(String).includes(id));
+          if (allDone) {
+            sharedGoal.status = 'completed';
+          }
+
+          await sharedGoal.save();
         }
       }
     }
@@ -357,16 +407,17 @@ export const getPendingRevisions = async (req, res, next) => {
     const { date } = req.query;
     const userId = req.user._id;
 
-    const taskDate = new Date(date);
-    taskDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(taskDate);
-    endDate.setHours(23, 59, 59, 999);
+    // Use UTC date range
+    const startOfDay = new Date(date + 'T00:00:00Z');
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
 
     const revisions = await Task.find({
       userId,
-      taskType: 'revision',
-      date: { $gte: taskDate, $lte: endDate },
-      'revisionData.status': { $in: ['pending', 'notified'] }
+      taskType: TASK_TYPES.REVISION,
+      date: { $gte: startOfDay, $lt: endOfDay },
+      completed: false,
+      'revisionData.status': { $in: [REVISION_STATUS.PENDING, REVISION_STATUS.NOTIFIED] }
     })
       .sort({ 'revisionData.scheduledAt': 1 })
       .populate('revisionData.entryId', 'date whatDidYouDo');
@@ -391,7 +442,7 @@ export const allocateTimeToRevision = async (req, res, next) => {
     const task = await Task.findOne({
       _id: req.params.id,
       userId: userId,
-      taskType: 'revision'
+      taskType: TASK_TYPES.REVISION
     });
 
     if (!task) {
@@ -413,12 +464,14 @@ export const allocateTimeToRevision = async (req, res, next) => {
 
     // Check for time conflicts
     if (formattedStartTime && formattedEndTime) {
-      const taskDate = new Date(task.date);
-      taskDate.setHours(0, 0, 0, 0);
+      const startOfDay = new Date(task.date);
+      startOfDay.setUTCHours(0, 0, 0, 0);
+      const endOfDay = new Date(startOfDay);
+      endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
 
       const conflicts = await Task.find({
         userId,
-        date: taskDate,
+        date: { $gte: startOfDay, $lt: endOfDay },
         isScheduled: true,
         completed: false,
         _id: { $ne: task._id }, // Exclude current task
@@ -459,7 +512,7 @@ export const completeRevision = async (req, res, next) => {
     const task = await Task.findOne({
       _id: req.params.id,
       userId: req.user._id,
-      taskType: 'revision'
+      taskType: TASK_TYPES.REVISION
     });
 
     if (!task) {
@@ -471,7 +524,7 @@ export const completeRevision = async (req, res, next) => {
 
     task.completed = true;
     task.completedAt = new Date();
-    task.revisionData.status = 'completed';
+    task.revisionData.status = REVISION_STATUS.COMPLETED;
     task.revisionData.responseText = responseText;
     task.revisionData.confidence = confidence;
     task.revisionData.attempts += 1;
@@ -488,6 +541,113 @@ export const completeRevision = async (req, res, next) => {
   }
 };
 
+// @desc    Complete revision and enqueue another revision instance
+// @route   POST /api/tasks/:id/repeat-revision
+// @access  Private
+export const repeatRevision = async (req, res, next) => {
+  try {
+    const { responseText, confidence } = req.body;
+    const task = await Task.findOne({
+      _id: req.params.id,
+      userId: req.user._id,
+      taskType: TASK_TYPES.REVISION
+    });
+
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: 'Revision task not found'
+      });
+    }
+
+    // Mark current as completed
+    task.completed = true;
+    task.completedAt = new Date();
+    task.revisionData.status = REVISION_STATUS.COMPLETED;
+    task.revisionData.responseText = responseText;
+    task.revisionData.confidence = confidence;
+    task.revisionData.attempts += 1;
+    await task.save();
+
+    // Create a follow-up revision for the next day (unscheduled)
+    const followUpDate = new Date(task.date);
+    followUpDate.setUTCDate(followUpDate.getUTCDate() + 1);
+    followUpDate.setUTCHours(0, 0, 0, 0);
+
+    const newRevision = await Task.create({
+      userId: task.userId,
+      taskType: TASK_TYPES.REVISION,
+      date: followUpDate,
+      name: task.name,
+      isScheduled: false,
+      revisionData: {
+        entryId: task.revisionData.entryId,
+        revisionItemId: task.revisionData.revisionItemId,
+        originalText: task.revisionData.originalText,
+        revisionType: task.revisionData.revisionType,
+        scheduledAt: followUpDate,
+        status: REVISION_STATUS.PENDING,
+        priorityScore: task.revisionData.priorityScore || 1.0
+      }
+    });
+
+    res.json({
+      success: true,
+      message: 'Revision completed and follow-up scheduled',
+      data: {
+        completed: task,
+        followUp: newRevision
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update wake and bed times for all tasks on a specific date
+// @route   PUT /api/tasks/schedule/times
+// @access  Private
+export const updateScheduleTimes = async (req, res, next) => {
+  try {
+    const { date, wakeTime, bedTime } = req.body;
+    const userId = req.user._id;
+
+    // Use UTC date range
+    const startOfDay = new Date(date + 'T00:00:00Z');
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+
+    await Task.updateMany(
+      {
+        userId,
+        date: { $gte: startOfDay, $lt: endOfDay },
+        taskType: TASK_TYPES.SCHEDULE
+      },
+      {
+        $set: {
+          'scheduleData.wakeTime': wakeTime,
+          'scheduleData.bedTime': bedTime
+        }
+      }
+    );
+
+    // Persist day-level times even if there are no schedule tasks
+    await DaySchedule.findOneAndUpdate(
+      { userId, date: startOfDay },
+      { wakeTime, bedTime, date: startOfDay },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    res.json({
+      success: true,
+      message: 'Schedule times updated successfully',
+      data: { wakeTime, bedTime }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export default {
   getTasksByDate,
   createTask,
@@ -496,5 +656,7 @@ export default {
   deleteTask,
   getPendingRevisions,
   allocateTimeToRevision,
-  completeRevision
+  completeRevision,
+  repeatRevision,
+  updateScheduleTimes
 };

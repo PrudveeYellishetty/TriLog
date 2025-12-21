@@ -32,31 +32,45 @@ export const updateSettings = async (req, res, next) => {
     }
 
     if (preferences) {
-      const current = user.preferences || {};
+      if (!user.preferences) user.preferences = {};
 
-      const nextPreferences = { ...current };
-
-      // Only copy defined values from incoming preferences.
-      for (const [key, value] of Object.entries(preferences || {})) {
-        if (value === undefined || value === null) continue;
-        nextPreferences[key] = value;
-      }
-
+      // Handle nested objects specifically to ensure deep merge
       if (preferences.notificationChannels) {
-        nextPreferences.notificationChannels = {
-          ...(current.notificationChannels || {}),
-          ...(preferences.notificationChannels || {}),
+        const currentChannels = user.preferences.notificationChannels 
+          ? (typeof user.preferences.notificationChannels.toObject === 'function' 
+              ? user.preferences.notificationChannels.toObject() 
+              : user.preferences.notificationChannels)
+          : {};
+          
+        user.preferences.notificationChannels = {
+          ...currentChannels,
+          ...preferences.notificationChannels
         };
       }
 
       if (preferences.dndWindow) {
-        nextPreferences.dndWindow = {
-          ...(current.dndWindow || {}),
-          ...(preferences.dndWindow || {}),
+        const currentDnd = user.preferences.dndWindow 
+          ? (typeof user.preferences.dndWindow.toObject === 'function' 
+              ? user.preferences.dndWindow.toObject() 
+              : user.preferences.dndWindow)
+          : {};
+
+        user.preferences.dndWindow = {
+          ...currentDnd,
+          ...preferences.dndWindow
         };
       }
 
-      user.preferences = nextPreferences;
+      // Handle other fields
+      const specialKeys = ['notificationChannels', 'dndWindow'];
+      for (const [key, value] of Object.entries(preferences)) {
+        if (specialKeys.includes(key)) continue;
+        if (value !== undefined && value !== null) {
+          user.preferences[key] = value;
+        }
+      }
+      
+      user.markModified('preferences');
     }
 
     await user.save();

@@ -24,6 +24,9 @@ function Schedule() {
     notes: '',
     revisionId: null
   })
+  const [revisionModal, setRevisionModal] = useState({ open: false, task: null })
+  const [revisionNotes, setRevisionNotes] = useState('')
+  const [revisionConfidence, setRevisionConfidence] = useState(3)
 
   const dateStr = selectedDate.toISOString().split('T')[0]
 
@@ -41,8 +44,8 @@ function Schedule() {
   const scheduleTasks = scheduleData?.tasks || []
   const schedule = {
     tasks: scheduleTasks,
-    wakeTime: scheduleTasks[0]?.scheduleData?.wakeTime || '06:00',
-    bedTime: scheduleTasks[0]?.scheduleData?.bedTime || '22:00',
+    wakeTime: scheduleData?.wakeTime || '06:00',
+    bedTime: scheduleData?.bedTime || '22:00',
     productiveHours: scheduleData?.productiveHours || 0
   }
 
@@ -57,26 +60,33 @@ function Schedule() {
 
   const pendingRevisions = pendingRevisionsData?.revisions || []
 
-  // Update wake/bed times when schedule loads
+  // Initialize wake/bed times from API response (or tasks) only when data changes
   useEffect(() => {
-    if (schedule) {
-      setWakeTime(schedule.wakeTime)
-      setBedTime(schedule.bedTime)
+    if (scheduleData?.wakeTime) {
+      setWakeTime(scheduleData.wakeTime)
+    } else {
+      const firstWithTimes = scheduleData?.tasks?.find(
+        (task) => task.scheduleData?.wakeTime || task.scheduleData?.bedTime
+      )
+      if (firstWithTimes?.scheduleData?.wakeTime) {
+        setWakeTime(firstWithTimes.scheduleData.wakeTime)
+      }
+      if (firstWithTimes?.scheduleData?.bedTime) {
+        setBedTime(firstWithTimes.scheduleData.bedTime)
+      }
     }
-  }, [schedule])
+  }, [dateStr, scheduleData?.wakeTime, scheduleData?.bedTime, scheduleData?.tasks])
 
   // Save wake/bed times by updating all schedule tasks for the date
   const saveScheduleMutation = useMutation({
     mutationFn: async ({ wakeTime, bedTime }) => {
       // Update all schedule tasks with new wake/bed times
-      const updatePromises = (scheduleTasks || []).map(task => 
-        api.put(`/tasks/${task._id}`, {
-          ...task,
-          scheduleData: { ...task.scheduleData, wakeTime, bedTime }
-        })
-      )
-      await Promise.all(updatePromises)
-      return { wakeTime, bedTime }
+      const response = await api.put('/tasks/schedule/times', {
+        date: dateStr,
+        wakeTime,
+        bedTime
+      })
+      return response.data
     },
     onSuccess: () => {
       queryClient.invalidateQueries(['tasks', 'schedule', dateStr])
@@ -169,6 +179,8 @@ function Schedule() {
     onSuccess: () => {
       queryClient.invalidateQueries(['tasks', 'schedule', dateStr]);
       queryClient.invalidateQueries(['shared-goals']); // Invalidate in case it's a shared goal
+      queryClient.invalidateQueries(['pending-revisions', dateStr]); // Invalidate pending revisions
+      queryClient.invalidateQueries(['tasks', 'revision']);
       toast.success('Task updated!');
     },
     onError: (error) => {
@@ -176,6 +188,36 @@ function Schedule() {
       toast.error('Failed to update task');
     }
   });
+
+  // Complete revision
+  const completeRevisionMutation = useMutation({
+    mutationFn: async ({ taskId, responseText, confidence }) => {
+      const response = await api.post(`/tasks/${taskId}/complete-revision`, { responseText, confidence })
+      return response.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(['tasks', 'schedule', dateStr]);
+      queryClient.invalidateQueries(['pending-revisions', dateStr]);
+      queryClient.invalidateQueries(['tasks', 'revision']);
+      toast.success('Revision completed')
+    },
+    onError: () => toast.error('Failed to complete revision')
+  })
+
+  // Complete + repeat revision
+  const repeatRevisionMutation = useMutation({
+    mutationFn: async ({ taskId, responseText, confidence }) => {
+      const response = await api.post(`/tasks/${taskId}/repeat-revision`, { responseText, confidence })
+      return response.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(['tasks', 'schedule', dateStr]);
+      queryClient.invalidateQueries(['pending-revisions', dateStr]);
+      queryClient.invalidateQueries(['tasks', 'revision']);
+      toast.success('Revision completed; new revision scheduled')
+    },
+    onError: () => toast.error('Failed to repeat revision')
+  })
 
   const handleSaveTimes = () => {
     saveScheduleMutation.mutate({ wakeTime, bedTime })
@@ -194,6 +236,8 @@ function Schedule() {
       notes: '',
       revisionId: null
     })
+    setRevisionNotes('')
+    setRevisionConfidence(3)
   }
 
   // Convert 12-hour to 24-hour format
@@ -269,7 +313,7 @@ function Schedule() {
     }
   }
 
-  const handleAddTask = () => {
+  const handleAddTask = async () => {
     if (!newTask.taskName || !newTask.startHour || !newTask.startMinute || !newTask.endHour || !newTask.endMinute) {
       toast.error('Please fill in all required fields')
       return
@@ -304,7 +348,14 @@ function Schedule() {
 
     // If this task is for a revision, allocate time to it
     if (newTask.revisionId) {
-      allocateRevisionTime(newTask.revisionId, startTime24, endTime24)
+      try {
+        await allocateRevisionTime(newTask.revisionId, startTime24, endTime24)
+        setShowTaskModal(false)
+        resetTaskForm()
+      } catch (error) {
+        // allocateRevisionTime already handles toast/error
+      }
+      return
     }
 
     if (editingTask) {
@@ -352,6 +403,9 @@ function Schedule() {
   }
 
   const getTaskPosition = (task) => {
+    if (!task.startTime || !task.endTime) {
+      return { top: 0, height: 0 }
+    }
     const [wakeHour] = wakeTime.split(':').map(Number)
     const [taskStartHour, taskStartMin] = task.startTime.split(':').map(Number)
     const [taskEndHour, taskEndMin] = task.endTime.split(':').map(Number)
@@ -535,9 +589,18 @@ function Schedule() {
             </div>
 
             <div className="tasks-overlay">
-              {schedule?.tasks?.map((task) => {
+              {(schedule?.tasks || [])
+                .filter((task) =>
+                  task.startTime &&
+                  task.endTime &&
+                  (task.taskType === 'schedule' ||
+                   task.taskType === 'shared-goal' ||
+                   task.taskType === 'revision')
+                )
+                .map((task) => {
                 const { top, height } = getTaskPosition(task)
                 const isSharedGoal = task.taskType === 'shared-goal'
+                const isRevision = task.taskType === 'revision'
                 const priority = task.scheduleData?.priority || 'medium'
                 const notes = task.scheduleData?.notes || task.revisionData?.notes || task.sharedGoalData?.notes
                 return (
@@ -556,7 +619,12 @@ function Schedule() {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            console.log('Checkbox clicked for task:', task._id);
+                            if (isRevision) {
+                              setRevisionModal({ open: true, task });
+                              setRevisionNotes('');
+                              setRevisionConfidence(3);
+                              return;
+                            }
                             toggleTaskMutation.mutate(task._id);
                           }}
                           className={`task-checkbox ${task.completed ? 'checked' : ''}`}
@@ -570,6 +638,11 @@ function Schedule() {
                         {isSharedGoal && (
                           <span className="shared-goal-badge" title="Shared Goal">
                             <Users size={14} /> Shared
+                          </span>
+                        )}
+                        {isRevision && (
+                          <span className="shared-goal-badge" title="Revision" style={{ background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)' }}>
+                            <Clock size={14} /> Revision
                           </span>
                         )}
                         <div className="task-actions">
@@ -751,6 +824,85 @@ function Schedule() {
                 disabled={addTaskMutation.isPending || updateTaskMutation.isPending}
               >
                 {editingTask ? 'Update Task' : 'Add Task'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {revisionModal.open && revisionModal.task && (
+        <div className="modal-overlay" onClick={() => setRevisionModal({ open: false, task: null })}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Complete Revision</h2>
+              <button
+                onClick={() => setRevisionModal({ open: false, task: null })}
+                className="close-btn"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <p style={{ marginBottom: '1rem', fontWeight: 600 }}>{revisionModal.task.name}</p>
+              <div className="form-group">
+                <label>Notes (optional)</label>
+                <textarea
+                  value={revisionNotes}
+                  onChange={(e) => setRevisionNotes(e.target.value)}
+                  placeholder="Reflection / notes"
+                  rows={3}
+                />
+              </div>
+              <div className="form-group">
+                <label>Confidence: {revisionConfidence}/5</label>
+                <input
+                  type="range"
+                  min="1"
+                  max="5"
+                  value={revisionConfidence}
+                  onChange={(e) => setRevisionConfidence(parseInt(e.target.value))}
+                  style={{ width: '100%' }}
+                />
+              </div>
+            </div>
+
+            <div className="modal-footer" style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                className="btn btn-secondary"
+                onClick={() => setRevisionModal({ open: false, task: null })}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  const taskId = revisionModal.task._id;
+                  completeRevisionMutation.mutate({
+                    taskId,
+                    responseText: revisionNotes,
+                    confidence: revisionConfidence
+                  });
+                  setRevisionModal({ open: false, task: null });
+                }}
+                disabled={completeRevisionMutation.isPending || repeatRevisionMutation.isPending}
+              >
+                Mark Complete
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  const taskId = revisionModal.task._id;
+                  repeatRevisionMutation.mutate({
+                    taskId,
+                    responseText: revisionNotes,
+                    confidence: revisionConfidence
+                  });
+                  setRevisionModal({ open: false, task: null });
+                }}
+                disabled={completeRevisionMutation.isPending || repeatRevisionMutation.isPending}
+              >
+                Complete + Add Another
               </button>
             </div>
           </div>

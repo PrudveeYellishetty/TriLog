@@ -3,7 +3,7 @@ import User from '../models/User.model.js';
 import DailyEntry from '../models/DailyEntry.model.js';
 import Task from '../models/Task.model.js';
 import { randomBytes } from 'crypto';
-
+import { TASK_TYPES } from '../utils/constants.js';import { getCurrentDateInTimezone, DEFAULT_TIMEZONE } from '../utils/dateUtils.js';
 // @desc    Send friend request
 // @route   POST /api/friends/request/:userId
 // @access  Private
@@ -290,10 +290,10 @@ const getFriendProfile = async (req, res, next) => {
     // Get stats
     const totalEntries = await DailyEntry.countDocuments({ userId: friendId });
     
-    const scheduleTasks = await Task.find({ userId: friendId, taskType: 'schedule', completed: true });
+    const scheduleTasks = await Task.find({ userId: friendId, taskType: TASK_TYPES.SCHEDULE, completed: true });
     const totalProductiveHours = scheduleTasks.reduce((sum, t) => sum + ((t.duration || 0) / 60), 0);
     
-    const totalRevisions = await Task.countDocuments({ userId: friendId, taskType: 'revision', completed: true });
+    const totalRevisions = await Task.countDocuments({ userId: friendId, taskType: TASK_TYPES.REVISION, completed: true });
 
     // Recent entries (last 7 days)
     const sevenDaysAgo = new Date();
@@ -306,7 +306,7 @@ const getFriendProfile = async (req, res, next) => {
     // Recent schedule tasks (last 7 days including today)
     const recentSchedules = await Task.find({
       userId: friendId,
-      taskType: 'schedule',
+      taskType: TASK_TYPES.SCHEDULE,
       date: { $gte: sevenDaysAgo }
     }).sort({ date: -1 }).limit(7);
 
@@ -315,7 +315,7 @@ const getFriendProfile = async (req, res, next) => {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const recentRevisions = await Task.find({
       userId: friendId,
-      taskType: 'revision',
+      taskType: TASK_TYPES.REVISION,
       createdAt: { $gte: thirtyDaysAgo }
     }).sort({ createdAt: -1 }).limit(10);
 
@@ -350,24 +350,25 @@ const getLeaderboard = async (req, res, next) => {
 
     // Get stats for all friends
     const leaderboardData = await Promise.all(friendIds.map(async (userId) => {
-      const user = await User.findById(userId).select('name email');
+      const user = await User.findById(userId).select('name email timezone');
       const totalEntries = await DailyEntry.countDocuments({ userId });
       
-      const scheduleTasks = await Task.find({ userId, taskType: 'schedule', completed: true });
+      const scheduleTasks = await Task.find({ userId, taskType: TASK_TYPES.SCHEDULE, completed: true });
       const totalProductiveHours = scheduleTasks.reduce((sum, t) => sum + ((t.duration || 0) / 60), 0);
       
-      const totalRevisions = await Task.countDocuments({ userId, taskType: 'revision', completed: true });
+      const totalRevisions = await Task.countDocuments({ userId, taskType: TASK_TYPES.REVISION, completed: true });
 
       // Calculate current streak
       const entries = await DailyEntry.find({ userId }).sort({ date: -1 });
       let streak = 0;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      
+      const timezone = user.timezone || DEFAULT_TIMEZONE;
+      const todayStr = getCurrentDateInTimezone(timezone);
+      const todayDate = new Date(todayStr + 'T00:00:00Z');
 
       for (const entry of entries) {
-        const entryDate = new Date(entry.date);
-        entryDate.setHours(0, 0, 0, 0);
-        const daysDiff = Math.floor((today - entryDate) / (1000 * 60 * 60 * 24));
+        const entryDate = new Date(entry.date + 'T00:00:00Z');
+        const daysDiff = Math.floor((todayDate - entryDate) / (1000 * 60 * 60 * 24));
         
         if (daysDiff === streak) {
           streak++;

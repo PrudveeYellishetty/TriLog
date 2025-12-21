@@ -19,6 +19,9 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Trust Render's proxy so rate limits and IP-based features work
+app.set('trust proxy', 1);
+
 // Security: Helmet for security headers
 app.use(helmet({
   contentSecurityPolicy: {
@@ -36,6 +39,7 @@ const allowedOrigins = [
   process.env.CLIENT_URL || 'http://localhost:3000',
   'http://localhost:3000',
   'http://localhost:5173', // Vite default port
+  'http://10.105.33.238:3000',
 ];
 
 // Add production URLs from environment variable

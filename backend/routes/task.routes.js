@@ -8,9 +8,12 @@ import {
   deleteTask,
   getPendingRevisions,
   allocateTimeToRevision,
-  completeRevision
+  completeRevision,
+  repeatRevision,
+  updateScheduleTimes
 } from '../controllers/task.controller.js';
 import { protect } from '../middleware/auth.js';
+import { TASK_TYPES } from '../utils/constants.js';
 
 const router = express.Router();
 
@@ -19,7 +22,7 @@ router.use(protect);
 
 // Validation rules
 const createTaskValidation = [
-  body('taskType').isIn(['schedule', 'revision', 'shared-goal']).withMessage('Invalid task type'),
+  body('taskType').isIn(Object.values(TASK_TYPES)).withMessage('Invalid task type'),
   body('date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be in YYYY-MM-DD format'),
   body('name').trim().notEmpty().withMessage('Task name is required').isLength({ max: 500 }),
   body('startTime').optional().matches(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).withMessage('Invalid start time format'),
@@ -45,6 +48,11 @@ const completeRevisionValidation = [
 // Routes
 router.get('/', query('date').notEmpty(), getTasksByDate);
 router.post('/', createTaskValidation, createTask);
+router.put('/schedule/times', [
+  body('date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be in YYYY-MM-DD format'),
+  body('wakeTime').matches(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).withMessage('Invalid wake time format'),
+  body('bedTime').matches(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).withMessage('Invalid bed time format')
+], updateScheduleTimes);
 router.put('/:id', updateTaskValidation, updateTask);
 router.patch('/:id/toggle', toggleTaskCompletion);
 router.delete('/:id', deleteTask);
@@ -53,5 +61,6 @@ router.delete('/:id', deleteTask);
 router.get('/revisions/pending', query('date').notEmpty(), getPendingRevisions);
 router.post('/:id/allocate-time', allocateTimeValidation, allocateTimeToRevision);
 router.post('/:id/complete-revision', completeRevisionValidation, completeRevision);
+router.post('/:id/repeat-revision', completeRevisionValidation, repeatRevision);
 
 export default router;

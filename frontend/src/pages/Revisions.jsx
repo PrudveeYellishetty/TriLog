@@ -40,6 +40,7 @@ function Revisions() {
     onSuccess: () => {
       toast.success('Revision completed!')
       queryClient.invalidateQueries({ queryKey: ['tasks', 'revision'] })
+      queryClient.invalidateQueries({ queryKey: ['pending-revisions'] })
       queryClient.invalidateQueries({ queryKey: ['entries'] })
       setActiveRevisionId(null)
       setRevisionResponse('')

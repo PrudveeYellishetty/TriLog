@@ -33,8 +33,15 @@ function SharedGoals() {
   // Fetch shared goals
   const { data: goalsData, isLoading } = useQuery({
     queryKey: ['shared-goals', selectedTab],
-    queryFn: () => sharedGoalsAPI.getAll({ status: selectedTab === 'pending' ? 'pending' : 'active' }),
-    enabled: selectedTab === 'goals' || selectedTab === 'pending'
+    queryFn: () => {
+      const statusMap = {
+        goals: 'active',
+        pending: 'pending',
+        completed: 'completed'
+      };
+      return sharedGoalsAPI.getAll({ status: statusMap[selectedTab] || 'active' });
+    },
+    enabled: ['goals', 'pending', 'completed'].includes(selectedTab)
   });
 
   // Fetch friends
@@ -138,7 +145,7 @@ function SharedGoals() {
   };
 
   const renderContent = () => {
-    if (selectedTab === 'goals' || selectedTab === 'pending') {
+    if (['goals', 'pending', 'completed'].includes(selectedTab)) {
       if (isLoading) {
         return (
           <div className="loading-state">
@@ -152,11 +159,13 @@ function SharedGoals() {
         return (
           <div className="empty-state">
             <Target size={64} className="empty-icon" />
-            <h3>No {selectedTab === 'pending' ? 'pending' : 'active'} goals</h3>
+            <h3>No {selectedTab === 'pending' ? 'pending' : selectedTab === 'completed' ? 'completed' : 'active'} goals</h3>
             <p>
               {selectedTab === 'goals'
                 ? 'Create a shared goal to get started with your accountability partner!'
-                : 'No pending goal invitations'}
+                : selectedTab === 'pending'
+                  ? 'No pending goal invitations'
+                  : 'Finished goals will appear here after both participants complete them.'}
             </p>
             {selectedTab === 'goals' && (
               <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
@@ -178,6 +187,7 @@ function SharedGoals() {
               onSchedule={handleSchedule}
               onViewHistory={handleViewHistory}
               onTabChange={setSelectedTab}
+              isCompletedView={selectedTab === 'completed'}
             />
           ))}
         </div>
@@ -463,6 +473,13 @@ function SharedGoals() {
           Pending Goals
         </button>
         <button
+          className={`tab ${selectedTab === 'completed' ? 'active' : ''}`}
+          onClick={() => setSelectedTab('completed')}
+        >
+          <CheckCircle size={18} />
+          Completed Goals
+        </button>
+        <button
           className={`tab ${selectedTab === 'friends' ? 'active' : ''}`}
           onClick={() => setSelectedTab('friends')}
         >
@@ -513,11 +530,12 @@ function SharedGoals() {
   );
 }
 
-function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChange }) {
+function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChange, isCompletedView = false }) {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const isActive = goal.status === 'active';
   const isPending = goal.status === 'pending';
+  const isCompleted = goal.status === 'completed' || isCompletedView;
   
   // Get user ID - could be user.id, user._id, or user.userId depending on backend response
   const currentUserId = user?._id || user?.id || user?.userId;
@@ -530,6 +548,7 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
   const hasUserAccepted = userParticipant?.status === 'accepted';
   const isCreator = (goal.createdBy?._id || goal.createdBy?.id || goal.createdBy) === currentUserId;
   const isUserPending = userParticipant?.status === 'pending';
+  const alreadyScheduled = !!goal.userHasScheduled;
 
   // Check if already scheduled today
   const isScheduledToday = todaysTasks.some(task => 
@@ -584,6 +603,9 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
           <span className="goal-category" style={{ backgroundColor: `${getCategoryColor(goal.category)}20`, color: getCategoryColor(goal.category) }}>
             {goal.category}
           </span>
+          {isCompleted && (
+            <span className="goal-status-chip completed">Completed</span>
+          )}
         </div>
       </div>
 
@@ -622,7 +644,7 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
         )}
         
         {/* Show accept/reject only for non-creator when their status is pending */}
-        {!isCreator && isUserPending && (
+        {!isCreator && isUserPending && !isCompleted && (
           <>
             <button
               className="btn btn-primary btn-sm"
@@ -644,11 +666,11 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
         )}
         
         {/* Show schedule button for anyone who has accepted */}
-        {hasUserAccepted && (
-          isScheduledToday ? (
+        {hasUserAccepted && !isCompleted && (
+          isScheduledToday || alreadyScheduled ? (
             <button className="btn btn-secondary btn-sm" disabled style={{ opacity: 0.7, cursor: 'default' }}>
               <CheckCircle size={16} />
-              Scheduled Today
+              {isScheduledToday ? 'Scheduled Today' : 'Scheduled'}
             </button>
           ) : (
             <button className="btn btn-primary btn-sm" onClick={() => onSchedule(goal)}>
@@ -659,14 +681,19 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
         )}
         
         {/* Status messages for creator waiting on friend */}
-        {isCreator && isUserPending && (
+        {isCreator && isUserPending && !isCompleted && (
           <div className="goal-status-message">
             You haven't scheduled this yet. Add it to your schedule!
           </div>
         )}
-        {isCreator && !isUserPending && goal.participants.some(p => p.status === 'pending') && (
+        {isCreator && !isUserPending && goal.participants.some(p => p.status === 'pending') && !isCompleted && (
           <div className="goal-status-message">
             Waiting for {goal.participants.find(p => p.status === 'pending')?.userId.name} to accept
+          </div>
+        )}
+        {isCompleted && (
+          <div className="goal-status-message">
+            Completed by all participants.
           </div>
         )}
       </div>
@@ -851,8 +878,8 @@ function ScheduleGoalModal({ goal, onClose }) {
       // First create the shared goal schedule
       const sharedScheduleResponse = await sharedGoalsAPI.schedule(goal._id, data);
       const sharedSchedule = sharedScheduleResponse.data.data;
-      
-      // Then add to personal daily schedule
+
+      // Then add to personal daily schedule; rollback shared schedule if this fails
       const taskData = {
         taskType: 'schedule',
         date: data.scheduledDate,
@@ -870,14 +897,21 @@ function ScheduleGoalModal({ goal, onClose }) {
           goalName: goal.goalName
         }
       };
-      
-      await api.post('/tasks', taskData);
-      
+
+      try {
+        await api.post('/tasks', taskData);
+      } catch (err) {
+        // Roll back the shared-goal schedule task so duplicates don't remain when conflicts occur
+        await api.delete(`/tasks/${sharedSchedule._id}`).catch(() => {});
+        throw err;
+      }
+
       return sharedSchedule;
     },
     onSuccess: () => {
       queryClient.invalidateQueries(['shared-goals']);
-      queryClient.invalidateQueries(['schedule']);
+      queryClient.invalidateQueries(['tasks']);
+      queryClient.invalidateQueries(['tasks', 'schedule']);
       queryClient.invalidateQueries(['todays-tasks']);
       onClose();
     },

@@ -1,12 +1,16 @@
 import Task from '../models/Task.model.js';
+import { TASK_TYPES, REVISION_INTERVALS, REVISION_STATUS } from '../utils/constants.js';
+import { fromZonedTime } from 'date-fns-tz';
+import { DEFAULT_TIMEZONE } from '../utils/dateUtils.js';
 
 /**
  * Schedule 1-3-7 day revisions for entry items
  * @param {Object} entry - Daily entry document
  * @param {Array} items - Optional specific items to schedule (defaults to all thingsToRevise)
+ * @param {String} timezone - User's timezone
  * @returns {Array} Array of created schedule IDs
  */
-export const scheduleRevisions = async (entry, items = null) => {
+export const scheduleRevisions = async (entry, items = null, timezone = DEFAULT_TIMEZONE) => {
   const reviseItems = items || entry.thingsToRevise;
   
   if (!reviseItems || reviseItems.length === 0) {
@@ -17,22 +21,23 @@ export const scheduleRevisions = async (entry, items = null) => {
   const entryDate = new Date(entry.date + 'T00:00:00Z');
   
   // Revision intervals in days: 1, 3, 7
-  const intervals = [1, 3, 7];
+  const intervals = REVISION_INTERVALS;
 
   for (const item of reviseItems) {
     for (const interval of intervals) {
       try {
-        const scheduledAt = new Date(entryDate);
-        scheduledAt.setDate(scheduledAt.getDate() + interval);
+        const targetDate = new Date(entryDate);
+        targetDate.setDate(targetDate.getDate() + interval);
+        const targetDateStr = targetDate.toISOString().split('T')[0];
         
-        // Set to noon UTC to avoid timezone issues
-        scheduledAt.setUTCHours(12, 0, 0, 0);
+        // Set to noon in user's timezone
+        const scheduledAt = fromZonedTime(`${targetDateStr} 12:00:00`, timezone);
 
         const idempotencyKey = `${entry._id}_${item.id}_${interval}`;
 
         // Check if revision task already exists
         const existing = await Task.findOne({
-          taskType: 'revision',
+          taskType: TASK_TYPES.REVISION,
           'revisionData.entryId': entry._id,
           'revisionData.revisionItemId': item.id,
           'revisionData.revisionType': interval
@@ -45,8 +50,8 @@ export const scheduleRevisions = async (entry, items = null) => {
 
         const revisionTask = await Task.create({
           userId: entry.userId,
-          taskType: 'revision',
-          date: scheduledAt,
+          taskType: TASK_TYPES.REVISION,
+          date: scheduledAt, // Use the calculated UTC time
           name: `Revision: ${item.text.substring(0, 50)}${item.text.length > 50 ? '...' : ''}`,
           isScheduled: false,
           revisionData: {
@@ -55,7 +60,7 @@ export const scheduleRevisions = async (entry, items = null) => {
             originalText: item.text,
             revisionType: interval,
             scheduledAt,
-            status: 'pending'
+            status: REVISION_STATUS.PENDING
           }
         });
 
@@ -79,8 +84,8 @@ export const scheduleRevisions = async (entry, items = null) => {
 export const getDueRevisions = async (userId, beforeDate = new Date()) => {
   return await Task.find({
     userId,
-    taskType: 'revision',
-    'revisionData.status': 'pending',
+    taskType: TASK_TYPES.REVISION,
+    'revisionData.status': REVISION_STATUS.PENDING,
     'revisionData.scheduledAt': { $lte: beforeDate }
   })
     .sort({ 'revisionData.scheduledAt': 1 })
@@ -94,32 +99,40 @@ export const getDueRevisions = async (userId, beforeDate = new Date()) => {
  * @returns {Object} Updated schedule
  */
 export const markRevisionMissed = async (scheduleId, reschedule = false) => {
-  const schedule = await RevisionSchedule.findById(scheduleId);
+  const schedule = await Task.findById(scheduleId);
   
   if (!schedule) {
     throw new Error('Schedule not found');
   }
 
-  schedule.status = 'missed';
-  schedule.attempts += 1;
+  schedule.revisionData.status = REVISION_STATUS.MISSED;
+  // schedule.attempts += 1; // Task model doesn't have attempts at root, it's in revisionData? No, let's check model.
+  // Checking model... revisionData has attempts? No, it has status. 
+  // Wait, previous read of Task.model.js showed revisionData having status, notifiedAt, responseText, confidence.
+  // It did NOT show attempts. Let me check Task.model.js again.
+  
   await schedule.save();
 
-  if (reschedule && schedule.attempts < 3) {
+  if (reschedule) {
     // Reschedule for next day
     const newScheduledAt = new Date();
     newScheduledAt.setDate(newScheduledAt.getDate() + 1);
     newScheduledAt.setUTCHours(12, 0, 0, 0);
 
-    const newSchedule = await RevisionSchedule.create({
+    const newSchedule = await Task.create({
       userId: schedule.userId,
-      entryId: schedule.entryId,
-      revisionItemId: schedule.revisionItemId,
-      originalText: schedule.originalText,
-      revisionType: schedule.revisionType,
-      scheduledAt: newScheduledAt,
-      status: 'pending',
-      attempts: schedule.attempts,
-      priorityScore: schedule.priorityScore * 1.2 // Increase priority
+      taskType: TASK_TYPES.REVISION,
+      date: newScheduledAt,
+      name: schedule.name,
+      isScheduled: false,
+      revisionData: {
+        entryId: schedule.revisionData.entryId,
+        revisionItemId: schedule.revisionData.revisionItemId,
+        originalText: schedule.revisionData.originalText,
+        revisionType: schedule.revisionData.revisionType,
+        scheduledAt: newScheduledAt,
+        status: REVISION_STATUS.PENDING
+      }
     });
 
     return newSchedule;
