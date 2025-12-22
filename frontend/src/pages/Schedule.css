@@ -6,23 +6,14 @@
   margin: 0 auto;
 }
 
-.schedule-header {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  padding: 2rem;
-  margin-bottom: 2rem;
-  box-shadow: var(--shadow-sm);
-}
-
-.header-top {
+.page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
 }
 
-.header-top h1 {
+.page-title {
   font-size: 2rem;
   font-weight: 700;
   margin: 0;
@@ -31,6 +22,11 @@
   -webkit-text-fill-color: transparent;
   background-clip: text;
   color: transparent;
+}
+
+.schedule-controls {
+  padding: 1.5rem;
+  margin-bottom: 2rem;
 }
 
 /* Date Navigation */
@@ -99,6 +95,42 @@
   color: var(--color-text);
   font-size: 1rem;
   min-width: 140px;
+}
+
+.routine-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 1;
+}
+
+.routine-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-right: 1rem;
+}
+
+.routine-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.routine-times {
+  font-size: 0.9rem;
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.btn-sm {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .save-times-btn {
@@ -503,7 +535,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font-size: 1rem;
-  background: var(--color-surface-input);
+  background: var(--color-surface);
   color: var(--color-text);
   transition: all var(--duration) var(--ease);
   text-align: center;
@@ -577,7 +609,7 @@
   flex: 1;
   padding: 0.625rem;
   border: 2px solid var(--color-border);
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-text);
   border-radius: var(--radius-md);
   font-weight: 500;
@@ -607,7 +639,7 @@
 .cancel-btn {
   padding: 0.625rem 1.5rem;
   border: 1px solid var(--color-border);
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-text);
   border-radius: var(--radius-md);
   font-weight: 600;

@@ -130,7 +130,7 @@ const taskSchema = new mongoose.Schema({
     deadline: Date,
     goalStatus: {
       type: String,
-      enum: ['active', 'completed', 'abandoned'],
+      enum: ['pending', 'active', 'completed', 'abandoned', 'cancelled'],
       default: 'active'
     },
     hoursSpent: Number,

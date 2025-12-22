@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday } from 'date-fns'
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Flame, CheckCircle, Users, BookOpen, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, CheckCircle, Users, BookOpen, X } from 'lucide-react'
 import { useState } from 'react'
 import api from '../lib/api'
 import { useAuthStore } from '../store/authStore'
@@ -89,41 +89,12 @@ function Calendar() {
     }
   })
 
-  // Calculate streak based on completed Shared Goals ONLY
-  const streakDays = new Set()
-  const sortedCompletedTasks = allTasks
-    .filter(t => t.completed && t.taskType === 'shared-goal')
-    .sort((a, b) => new Date(b.date) - new Date(a.date))
-
-  sortedCompletedTasks.forEach(task => {
-      streakDays.add(format(new Date(task.date), 'yyyy-MM-dd'))
-  })
-
-  let currentStreak = 0
-  if (streakDays.size > 0) {
-    const todayStr = format(new Date(), 'yyyy-MM-dd')
-    const yesterdayStr = format(new Date(new Date().setDate(new Date().getDate() - 1)), 'yyyy-MM-dd')
-    
-    let checkDate = new Date()
-    
-    // If today has a streak, start counting from today
-    if (streakDays.has(todayStr)) {
-       // start loop from today
-    } else if (streakDays.has(yesterdayStr)) {
-       // start loop from yesterday
-       checkDate.setDate(checkDate.getDate() - 1)
-    } else {
-       // No current streak
-       checkDate = null
-    }
-
-    if (checkDate) {
-        while (streakDays.has(format(checkDate, 'yyyy-MM-dd'))) {
-            currentStreak++
-            checkDate.setDate(checkDate.getDate() - 1)
-        }
-    }
-  }
+  // Track days with completed shared goals for streak indicator
+  const streakDays = new Set(
+    allTasks
+      .filter(t => t.completed && t.taskType === 'shared-goal')
+      .map(t => format(new Date(t.date), 'yyyy-MM-dd'))
+  )
 
   const previousMonth = () => {
     setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1))
@@ -166,10 +137,6 @@ function Calendar() {
           <div className="summary-stat">
             <CalendarIcon size={20} />
             <span>{activeDaysCount} Active Days</span>
-          </div>
-          <div className="summary-stat">
-            <Flame size={20} />
-            <span>{currentStreak} Day Streak</span>
           </div>
         </div>
       </div>

@@ -114,29 +114,47 @@ export const getSharedGoals = async (req, res, next) => {
     }));
 
     // Filter based on status if provided
-    let filteredGoals = sharedGoals;
+    let filteredWithFlag = goalsWithScheduleFlag;
+    
     if (status === 'pending') {
-      // User pending invite
-      filteredGoals = sharedGoals.filter(goal => {
+      // Pending Tab: User hasn't scheduled yet (regardless of acceptance)
+      // OR User hasn't accepted yet
+      // Exclude completed/cancelled
+      filteredWithFlag = goalsWithScheduleFlag.filter(goal => {
         const userParticipant = goal.participants.find(
           p => p.userId._id.toString() === req.user.id
         );
-        return userParticipant && userParticipant.status === 'pending';
+        
+        // If user hasn't accepted, it's pending
+        if (userParticipant && userParticipant.status === 'pending') return true;
+
+        // If user accepted but hasn't scheduled, it's pending
+        if (userParticipant && userParticipant.status === 'accepted' && !goal.userHasScheduled) return true;
+        
+        return false;
       });
+      
+      // Ensure we don't show completed/cancelled in pending
+      filteredWithFlag = filteredWithFlag.filter(g => g.status !== 'completed' && g.status !== 'cancelled');
+
     } else if (status === 'active') {
-      // Accepted and goal still active
-      filteredGoals = sharedGoals.filter(goal => {
+      // Active Tab: User has accepted AND scheduled
+      filteredWithFlag = goalsWithScheduleFlag.filter(goal => {
         const userParticipant = goal.participants.find(
           p => p.userId._id.toString() === req.user.id
         );
-        return userParticipant && userParticipant.status === 'accepted' && goal.status === 'active';
+        
+        // Must be accepted and scheduled by user
+        const isActiveForUser = userParticipant && 
+                                userParticipant.status === 'accepted' && 
+                                goal.userHasScheduled;
+                                
+        return isActiveForUser && goal.status !== 'completed' && goal.status !== 'cancelled';
       });
     } else if (status === 'completed') {
       // Completed goals
-      filteredGoals = sharedGoals.filter(goal => goal.status === 'completed');
+      filteredWithFlag = goalsWithScheduleFlag.filter(goal => goal.status === 'completed');
     }
-
-    const filteredWithFlag = goalsWithScheduleFlag.filter(goal => filteredGoals.some(g => g._id.toString() === goal._id.toString()));
 
     res.status(200).json({
       success: true,
@@ -226,11 +244,7 @@ export const respondToSharedGoal = async (req, res, next) => {
       sharedGoal.participants[participantIndex].status = 'accepted';
       sharedGoal.participants[participantIndex].acceptedAt = new Date();
       
-      // Activate goal if all participants accepted
-      const allAccepted = sharedGoal.participants.every(p => p.status === 'accepted');
-      if (allAccepted) {
-        sharedGoal.status = 'active';
-      }
+      // Goal remains pending until scheduled by all participants
     } else if (response === 'reject') {
       sharedGoal.participants[participantIndex].status = 'rejected';
       sharedGoal.status = 'cancelled';
@@ -291,10 +305,12 @@ export const scheduleSharedGoal = async (req, res, next) => {
       });
     }
 
-    if (sharedGoal.status !== 'active') {
+    // Allow scheduling if the user has accepted, even if the goal is not yet 'active' (waiting for others)
+    // This allows the creator to schedule immediately after creation, or a user to schedule immediately after accepting
+    if (sharedGoal.status !== 'active' && sharedGoal.status !== 'pending') {
       return res.status(400).json({
         success: false,
-        message: 'Goal is not active yet. All participants must accept first.'
+        message: 'Goal is not active or pending.'
       });
     }
 
@@ -364,6 +380,30 @@ export const scheduleSharedGoal = async (req, res, next) => {
         goalStatus: sharedGoal.status
       }
     });
+
+    // Check if all participants have scheduled a task for this goal
+    // If so, mark the goal as active
+    const acceptedParticipants = sharedGoal.participants
+      .filter(p => p.status === 'accepted')
+      .map(p => p.userId.toString());
+
+    // We need to check if every accepted participant has at least one task for this goal
+    const participantsWithTasks = await Task.distinct('userId', {
+      taskType: TASK_TYPES.SHARED_GOAL,
+      'sharedGoalData.goalId': sharedGoal._id,
+      userId: { $in: acceptedParticipants }
+    });
+
+    // Check if all accepted participants are in the list of those with tasks
+    // Note: The current user just created a task, so they are included.
+    const allScheduled = acceptedParticipants.every(id => 
+      participantsWithTasks.map(String).includes(id)
+    );
+
+    if (allScheduled && sharedGoal.status === 'pending') {
+      sharedGoal.status = 'active';
+      await sharedGoal.save();
+    }
 
     res.status(201).json({
       success: true,

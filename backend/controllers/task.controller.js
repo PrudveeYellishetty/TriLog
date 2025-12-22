@@ -376,28 +376,31 @@ export const toggleTaskCompletion = async (req, res, next) => {
           // If every accepted participant has completed at least one shared-goal task, mark goal completed
           const acceptedIds = sharedGoal.participants
             .filter(p => p.status === 'accepted')
-            .map(p => (p.userId._id || p.userId).toString()); // Handle both populated and unpopulated
+            .map(p => (p.userId._id || p.userId).toString());
 
-          // Use find() instead of distinct() for more reliable results with ObjectIds
-          // Ensure we match the goalId correctly, handling both String and ObjectId
-          const completedTasks = await Task.find({
-            taskType: TASK_TYPES.SHARED_GOAL,
-            'sharedGoalData.goalId': sharedGoal._id,
-            completed: true
-          }).select('userId');
-
-          // Filter completed tasks to only include those from accepted participants
-          // This avoids issues if a user was removed but their task remains
-          const completedUserIds = [...new Set(
-            completedTasks
-              .map(t => t.userId.toString())
-              .filter(id => acceptedIds.includes(id))
-          )];
+          let allParticipantsCompleted = true;
           
-          // Check if the number of unique completed participants matches the number of accepted participants
-          const allDone = acceptedIds.length > 0 && acceptedIds.length === completedUserIds.length;
+          for (const participantId of acceptedIds) {
+            // If this is the current user, we know they just completed it (we are in the if(task.completed) block)
+            if (participantId === req.user._id.toString()) {
+              continue;
+            }
+            
+            // For other participants, check DB
+            const hasCompleted = await Task.exists({
+              taskType: TASK_TYPES.SHARED_GOAL,
+              'sharedGoalData.goalId': sharedGoal._id,
+              userId: participantId,
+              completed: true
+            });
+            
+            if (!hasCompleted) {
+              allParticipantsCompleted = false;
+              break;
+            }
+          }
           
-          if (allDone) {
+          if (allParticipantsCompleted && acceptedIds.length > 0) {
             sharedGoal.status = 'completed';
             await sharedGoal.save();
           }

@@ -122,7 +122,9 @@ function Revisions() {
               const completedAt = revision.completedAt
               
               const scheduledDate = new Date(scheduledAt);
+              scheduledDate.setHours(0, 0, 0, 0); // Reset to start of day
               const now = new Date();
+              now.setHours(0, 0, 0, 0); // Reset to start of day
               const isDue = scheduledDate <= now;
 
               return (

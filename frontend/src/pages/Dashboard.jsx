@@ -5,6 +5,7 @@ import { format, subDays, startOfWeek, endOfWeek, eachDayOfInterval, isToday } f
 import { useState } from 'react'
 import api from '../lib/api'
 import { useAuthStore } from '../store/authStore'
+import PinBoard from '../components/PinBoard'
 import './Dashboard.css'
 
 function Dashboard() {
@@ -14,7 +15,7 @@ function Dashboard() {
   const [showVerificationBanner, setShowVerificationBanner] = useState(true)
   const [resendStatus, setResendStatus] = useState(null) // 'sending', 'success', 'error'
   const last7Days = format(subDays(new Date(), 7), 'yyyy-MM-dd')
-  const last30Days = format(subDays(new Date(), 30), 'yyyy-MM-dd')
+  const last14Days = format(subDays(new Date(), 14), 'yyyy-MM-dd')
 
   // Get today's entry
   const { data: todayData, isLoading: todayLoading } = useQuery({
@@ -42,7 +43,7 @@ function Dashboard() {
   const { data: recentEntriesData } = useQuery({
     queryKey: ['entries', userId, 'recent'],
     queryFn: async () => {
-      const response = await api.get(`/entries?startDate=${last30Days}&limit=100`)
+      const response = await api.get(`/entries?startDate=${last14Days}&limit=100`)
       return response.data
     },
     enabled: !!userId,
@@ -81,7 +82,7 @@ function Dashboard() {
   const weekCompletionRate = Math.round((last7DaysEntries / 7) * 100)
 
   // Calculate average items to revise
-  const totalReviseItems = recentEntries.reduce((sum, e) => sum + (e.reviseLater?.length || 0), 0)
+  const totalReviseItems = recentEntries.reduce((sum, e) => sum + (e.thingsToRevise?.length || 0), 0)
   const avgReviseItems = recentEntries.length > 0 ? (totalReviseItems / recentEntries.length).toFixed(1) : 0
 
   // Resend verification email mutation
@@ -246,22 +247,18 @@ function Dashboard() {
               
               <div className="entry-content">
                 <div className="entry-field">
-                  <strong>Completed:</strong>
-                  <p>{todayEntry.completed}</p>
+                  <strong>Activity:</strong>
+                  <p>{todayEntry.whatDidYouDo}</p>
                 </div>
-                <div className="entry-field">
-                  <strong>Learned:</strong>
-                  <p>{todayEntry.learned}</p>
-                </div>
-                {todayEntry.reviseLater?.length > 0 && (
+                {todayEntry.thingsToRevise?.length > 0 && (
                   <div className="entry-field">
-                    <strong>To Review ({todayEntry.reviseLater.length}):</strong>
+                    <strong>To Review ({todayEntry.thingsToRevise.length}):</strong>
                     <ul>
-                      {todayEntry.reviseLater.slice(0, 2).map((item) => (
+                      {todayEntry.thingsToRevise.slice(0, 2).map((item) => (
                         <li key={item.id}>{item.text}</li>
                       ))}
-                      {todayEntry.reviseLater.length > 2 && (
-                        <li>+{todayEntry.reviseLater.length - 2} more...</li>
+                      {todayEntry.thingsToRevise.length > 2 && (
+                        <li>+{todayEntry.thingsToRevise.length - 2} more...</li>
                       )}
                     </ul>
                   </div>
@@ -281,6 +278,9 @@ function Dashboard() {
             </div>
           )}
         </div>
+
+        {/* Pin Board */}
+        <PinBoard />
       </div>
 
       {/* Insights & Stats */}
@@ -308,8 +308,8 @@ function Dashboard() {
             </div>
             <div className="insight-content">
               <div className="insight-value">{recentEntries.length}</div>
-              <div className="insight-label">Last 30 Days</div>
-              <div className="insight-desc">{Math.round((recentEntries.length / 30) * 100)}% completion</div>
+              <div className="insight-label">Last 14 Days</div>
+              <div className="insight-desc">{Math.round((recentEntries.length / 14) * 100)}% completion</div>
             </div>
           </div>
 

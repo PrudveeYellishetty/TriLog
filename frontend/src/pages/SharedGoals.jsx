@@ -655,8 +655,8 @@ function GoalCard({ goal, todaysTasks = [], onSchedule, onViewHistory, onTabChan
           </>
         )}
         
-        {/* Show schedule button for anyone who has accepted */}
-        {hasUserAccepted && !isCompleted && (
+        {/* Show schedule button for anyone who has accepted, but only if all participants have accepted */}
+        {hasUserAccepted && !isCompleted && !goal.participants.some(p => p.status === 'pending') && (
           isMissed ? (
             <button 
               className="btn btn-primary btn-sm" 

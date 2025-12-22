@@ -460,55 +460,26 @@ function Schedule() {
 
   return (
     <div className="schedule-page">
-      <div className="schedule-header">
-        <div className="header-top">
-          <h1>Daily Schedule</h1>
-          <div className="date-nav">
-            <button onClick={() => changeDate(-1)} className="date-btn">
-              <ChevronLeft size={20} />
-            </button>
-            <input
-              type="date"
-              value={dateStr}
-              onChange={(e) => setSelectedDate(new Date(e.target.value))}
-              className="date-input"
-            />
-            <button onClick={() => changeDate(1)} className="date-btn">
-              <ChevronRight size={20} />
-            </button>
-          </div>
-        </div>
-
-        <div className="time-settings">
-          <div className="time-group">
-            <label>
-              <Clock size={18} />
-              Wake Time
-            </label>
-            <input
-              type="time"
-              value={wakeTime}
-              onChange={(e) => setWakeTime(e.target.value)}
-            />
-          </div>
-          <div className="time-group">
-            <label>
-              <Clock size={18} />
-              Bed Time
-            </label>
-            <input
-              type="time"
-              value={bedTime}
-              onChange={(e) => setBedTime(e.target.value)}
-            />
-          </div>
-          <button
-            onClick={handleSaveTimes}
-            className="save-times-btn"
-            disabled={saveScheduleMutation.isPending}
-          >
-            Save Times
+      <div className="page-header">
+        <h1 className="page-title">Daily Schedule</h1>
+        <div className="date-nav">
+          <button onClick={() => changeDate(-1)} className="date-btn">
+            <ChevronLeft size={20} />
           </button>
+          <input
+            type="date"
+            value={dateStr}
+            onChange={(e) => setSelectedDate(new Date(e.target.value))}
+            className="date-input"
+          />
+          <button onClick={() => changeDate(1)} className="date-btn">
+            <ChevronRight size={20} />
+          </button>
+        </div>
+      </div>
+
+      <div className="schedule-controls card glass-card">
+        <div className="time-settings">
           <button
             onClick={() => {
               resetTaskForm()

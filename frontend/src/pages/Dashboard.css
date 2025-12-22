@@ -246,11 +246,17 @@
   gap: 1rem;
 }
 
+.entry-field {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
 .entry-field strong {
-  display: block;
   font-size: 0.875rem;
   color: var(--color-text-secondary);
-  margin-bottom: 0.25rem;
+  flex-shrink: 0;
+  min-width: 120px;
 }
 
 .entry-field p {
