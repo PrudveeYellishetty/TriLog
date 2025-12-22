@@ -45,7 +45,7 @@ const allowedOrigins = [
 
 // Add production URLs from environment variable
 if (process.env.ALLOWED_ORIGINS) {
-  allowedOrigins.push(...process.env.ALLOWED_ORIGINS.split(','));
+  allowedOrigins.push(...process.env.ALLOWED_ORIGINS.split(',').map(url => url.trim()));
 }
 
 app.use(cors({
